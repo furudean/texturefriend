@@ -300,7 +300,7 @@ class WindowActions(QObject):
         self.filter_color.setEnabled(False)
         triggers(self.filter_color, self.color_picked.emit)
 
-        self.match = QAction("&File...", owner)
+        self.match = QAction("I&mage...", owner)
         self.match.setShortcut(QKeySequence(QKeySequence.StandardKey.Find))
         self.match.setStatusTip("Show the textures that look like a picture on disk")
         self.match.setEnabled(False)
