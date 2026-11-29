@@ -7,6 +7,7 @@ all notable changes to this project are documented in this file.
 - open the current texture cache in system file manager from the file menu
 - find a texture by its uuid from the edit menu or by paste.
 - filter and sort menu labels adjusted
+- grid shows a match percentage on each texture when relevant
 
 ## v1.3.0 - 2026-11-19
 

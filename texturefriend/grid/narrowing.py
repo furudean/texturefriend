@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from PySide6.QtGui import QColor
 
 from texturefriend.cache.color import MATCH_FLOOR
-from texturefriend.cache.likeness import Descriptor
+from texturefriend.cache.likeness import Descriptor, likeness
 from texturefriend.cache.scan import Scan
 from texturefriend.grid.sorting import Order
 
@@ -33,6 +33,8 @@ class Narrowing:
     descending: bool = True
 
     keys: list[tuple[int, ...] | None] = field(default_factory=list)
+
+    scores: dict[int, float] = field(default_factory=dict)
 
     @property
     def asking(self) -> bool:
@@ -85,6 +87,9 @@ class Narrowing:
         """
 
         rows = self.candidates(count)
+
+        if not self.searching:
+            self.scores = {}
 
         if not self.asking:
             return self.ordered(rows)
@@ -145,6 +150,8 @@ class Narrowing:
         kept = [row for row in rows if scores[row] >= floor]
         kept.sort(key=lambda row: -scores[row])
 
+        self.scores = {row: scores[row] for row in kept}
+
         return kept
 
     def by_likeness(self, rows: list[int]) -> list[int]:
@@ -160,5 +167,10 @@ class Narrowing:
         # comparing to each other and to nothing else. so it is held to a count
         kept = [row for row in rows if row in scores]
         kept.sort(key=lambda row: -scores[row])
+        kept = kept[:SHORTLIST]
 
-        return kept[:SHORTLIST]
+        best = likeness(self.reference, self.reference)
+
+        self.scores = {row: max(scores[row] / best, 0.0) for row in kept} if best > 0 else {}
+
+        return kept

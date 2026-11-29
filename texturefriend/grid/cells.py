@@ -22,6 +22,8 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QFont,
+    QFontMetricsF,
     QKeyEvent,
     QMouseEvent,
     QPaintDevice,
@@ -46,7 +48,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from texturefriend.grid.model import INCOMPLETE_ROLE, SIMPLE_ROLE, Index, TextureModel
+from texturefriend.grid.model import INCOMPLETE_ROLE, SCORE_ROLE, SIMPLE_ROLE, Index, TextureModel
 from texturefriend.grid.prefetch import visible_rows
 from texturefriend.grid.selection import KeptSelection
 from texturefriend.view.cellsize import RUNG_RATIO, cell_size, scale_cell_size
@@ -78,6 +80,15 @@ SIMPLE_COLOR = QColor(0x33, 0x33, 0x33)
 SIMPLE_GROUND = QColor(0xFF, 0xFF, 0xFF, 0xB0)
 SIMPLE_WEIGHT = 2
 SIMPLE_DASH = 2.5
+
+SCORE_GROUND = QColor(0, 0, 0, 0xA0)
+SCORE_TEXT = QColor(0xFF, 0xFF, 0xFF)
+SCORE_SCALE = 0.8
+SCORE_PADDING_X = 4
+SCORE_PADDING_Y = 3
+SCORE_MARGIN_X = 2
+SCORE_MARGIN_Y = 4
+SCORE_MIN_CELL = 48
 
 MIN_BAKED_BYTES = 64 * 1024 * 1024
 BAKED_SCREENS = 2
@@ -276,6 +287,8 @@ class CellDelegate(QStyledItemDelegate):
 
         self._baked = BakedCells()
 
+        self.scores_shown = True
+
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: Index) -> None:
         # the selection is drawn here and a cell has no text, focus or
         # background, so the style's item and the option it reads are skipped
@@ -307,6 +320,11 @@ class CellDelegate(QStyledItemDelegate):
         if incomplete:
             self.mark_incomplete(painter, box)
 
+        score = index.data(SCORE_ROLE)
+
+        if self.scores_shown and isinstance(score, float) and option.rect.width() >= SCORE_MIN_CELL:
+            self.mark_score(painter, box, score, option.font)
+
     def mark_selected(self, painter: QPainter, rect: QRectF, cell: QStyleOptionViewItem) -> None:
         active = cell.state & QStyle.StateFlag.State_Active
         group = QPalette.ColorGroup.Active if active else QPalette.ColorGroup.Inactive
@@ -324,6 +342,37 @@ class CellDelegate(QStyledItemDelegate):
         painter.setPen(QPen(INCOMPLETE_COLOR, INCOMPLETE_WEIGHT))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(ring(box, INCOMPLETE_WEIGHT, 0))
+        painter.restore()
+
+    def mark_score(self, painter: QPainter, box: QRectF, score: float, font: QFont) -> None:
+        text = f"{round(score * 100)}%"
+
+        small = QFont(font)
+        small.setPointSizeF(font.pointSizeF() * SCORE_SCALE)
+        small.setWeight(QFont.Weight.DemiBold)
+
+        # sized to the digits, which have no descenders to leave room for
+        metrics = QFontMetricsF(small)
+        width = metrics.horizontalAdvance(text) + SCORE_PADDING_X * 2
+        height = metrics.capHeight() + SCORE_PADDING_Y * 2
+
+        badge = QRectF(box.right() - SCORE_MARGIN_X - width, box.bottom() - SCORE_MARGIN_Y - height, width, height)
+
+        # an image too thin to hold the badge has it centred across it instead
+        if width + SCORE_MARGIN_X * 2 > box.width():
+            badge.moveLeft(box.center().x() - width / 2)
+
+        if height + SCORE_MARGIN_Y * 2 > box.height():
+            badge.moveTop(box.center().y() - height / 2)
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(SCORE_GROUND)
+        painter.drawRoundedRect(badge, height / 2, height / 2)
+        painter.setFont(small)
+        painter.setPen(SCORE_TEXT)
+        painter.drawText(QPointF(badge.left() + SCORE_PADDING_X, badge.bottom() - SCORE_PADDING_Y), text)
         painter.restore()
 
     def mark_simple(self, painter: QPainter, box: QRectF, inset: float) -> None:

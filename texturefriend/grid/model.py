@@ -61,6 +61,7 @@ INCOMPLETE_ROLE = Qt.ItemDataRole.UserRole
 # whether the row's texture holds one solid color or nothing visible at all,
 # which the grid rings when it is not leaving those out altogether
 SIMPLE_ROLE = Qt.ItemDataRole.UserRole + 1
+SCORE_ROLE = Qt.ItemDataRole.UserRole + 2
 
 
 def sidebar_key(uuid: str) -> str:
@@ -263,7 +264,7 @@ class TextureModel(QAbstractListModel):
 
         return flags | Qt.ItemFlag.ItemIsDragEnabled
 
-    def data(self, index: Index, role: int = Qt.ItemDataRole.DisplayRole) -> QPixmap | str | bool | None:
+    def data(self, index: Index, role: int = Qt.ItemDataRole.DisplayRole) -> QPixmap | str | bool | float | None:
         if not index.isValid():
             return None
 
@@ -277,6 +278,9 @@ class TextureModel(QAbstractListModel):
 
         if role == SIMPLE_ROLE:
             return texture.uuid in self._simple
+
+        if role == SCORE_ROLE:
+            return self._narrowing.scores.get(self._positions[texture.uuid])
 
         if role == Qt.ItemDataRole.ToolTipRole:
             lines = [texture.uuid, format_time(texture.time)]
@@ -563,13 +567,17 @@ class TextureModel(QAbstractListModel):
         if kept is None:
             return False
 
-        self.reorder([self._textures[row] for row in kept])
+        reordered = self.reorder([self._textures[row] for row in kept])
+
+        if not reordered and self._narrowing.narrowed and self._filtered_textures:
+            # the same rows can come back with new scores as the scan reads on
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self._filtered_textures) - 1, 0), [SCORE_ROLE])
 
         return True
 
-    def reorder(self, textures: list[Texture]) -> None:
+    def reorder(self, textures: list[Texture]) -> bool:
         if textures == self._filtered_textures:
-            return
+            return False
 
         self.beginResetModel()
 
@@ -580,6 +588,8 @@ class TextureModel(QAbstractListModel):
         self._prefetched_at = None
 
         self.endResetModel()
+
+        return True
 
     @Slot(object)
     def scanned(self, scan: Scan) -> None:

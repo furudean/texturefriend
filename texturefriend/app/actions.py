@@ -44,6 +44,7 @@ INSPECTOR_KEY = "showInspector"
 FILTERS_KEY = "showColorFilters"
 INCOMPLETE_KEY = "showIncomplete"
 SIMPLE_KEY = "showSimple"
+SCORES_KEY = "showMatchLabels"
 
 EXPORT_KEY = QKeySequence("Ctrl+E")
 
@@ -169,6 +170,7 @@ class WindowActions(QObject):
     preview_toggled = Signal()
     incompleted = Signal(bool)
     simple_shown = Signal(bool)
+    scores_shown = Signal(bool)
     abouted = Signal()
     close_window = Signal()
 
@@ -342,6 +344,7 @@ class WindowActions(QObject):
         view_menu.addAction(self.preview)
         view_menu.addAction(self.inspector)
         view_menu.addAction(self.filters)
+        view_menu.addAction(self.scores)
 
         view_menu.addSeparator()
         view_menu.addAction(self.zoom_in)
@@ -369,6 +372,7 @@ class WindowActions(QObject):
                 shortcut=inspector_key,
             ),
             Toggle(FILTERS_KEY, "Show &Filters", "Show the color filter bar", on=True),
+            Toggle(SCORES_KEY, "Show &Match Labels", "Show match percentages on each texture", on=True),
             Toggle(
                 INCOMPLETE_KEY,
                 "Show &Incomplete Textures",
@@ -387,6 +391,7 @@ class WindowActions(QObject):
             FILTERS_KEY: self.filtered,
             INCOMPLETE_KEY: self.incompleted,
             SIMPLE_KEY: self.simple_shown,
+            SCORES_KEY: self.scores_shown,
         }
 
         self._toggles = {toggle.key: toggle.build(owner, reports[toggle.key]) for toggle in toggles}
@@ -396,6 +401,7 @@ class WindowActions(QObject):
         self.filters = self._toggles[FILTERS_KEY]
         self.incomplete = self._toggles[INCOMPLETE_KEY]
         self.simple = self._toggles[SIMPLE_KEY]
+        self.scores = self._toggles[SCORES_KEY]
 
     def build_sort(self, owner: QWidget) -> None:
         self._orders: dict[Order, QAction] = {}

@@ -143,7 +143,8 @@ class MainWindow(QMainWindow):
         self._view = TextureGrid()
         self._view.setViewMode(QListView.ViewMode.IconMode)
         self._view.setSpacing(CELL_PADDING // 2)
-        self._view.setItemDelegate(CellDelegate(self._view))
+        self._cells = CellDelegate(self._view)
+        self._view.setItemDelegate(self._cells)
         self._view.setResizeMode(QListView.ResizeMode.Adjust)
         self._view.setMovement(QListView.Movement.Static)
         # a texture is dragged out of the window as a file, and nothing is
@@ -235,6 +236,8 @@ class MainWindow(QMainWindow):
         self._actions.filtered.connect(self.filters_action)
         self._actions.incompleted.connect(self.incomplete_action)
         self._actions.simple_shown.connect(self.simple_action)
+        self._actions.scores_shown.connect(self.scores_action)
+        self._cells.scores_shown = self._actions.scores.isChecked()
         self._actions.abouted.connect(self.about_action)
         self._actions.close_window.connect(self.close)
 
@@ -768,6 +771,11 @@ class MainWindow(QMainWindow):
         self.sync_export()
 
         self._status.flash(summary)
+
+    def scores_action(self, shown: bool) -> None:
+        self._cells.scores_shown = shown
+
+        self._view.viewport().update()
 
     def filters_action(self, shown: bool) -> None:
         self.sync_filters()
