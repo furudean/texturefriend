@@ -68,6 +68,7 @@ FORWARDED = (
     "exported",
     "copied",
     "uuid_copied",
+    "uuid_sought",
     "color_picked",
     "picture_picked",
     "picture_pasted",
@@ -82,7 +83,7 @@ The ticks are not among them: one of those is moved on the window's own entry
 instead, so that its menu goes on saying what its panes are doing.
 """
 
-MIRRORED = ("reload", "show_in_files", "copy", "copy_uuid", "filter_color", "match", "paste", "disable")
+MIRRORED = ("reload", "show_in_files", "copy", "copy_uuid", "find_uuid", "filter_color", "match", "paste", "disable")
 """The entries a window enables and disables as it goes, which the app-wide bar copies"""
 
 
@@ -157,6 +158,7 @@ class WindowActions(QObject):
     exported = Signal(Format, bool)
     copied = Signal()
     uuid_copied = Signal()
+    uuid_sought = Signal()
     color_picked = Signal()
     picture_picked = Signal()
     picture_pasted = Signal()
@@ -246,8 +248,16 @@ class WindowActions(QObject):
         self.copy_uuid.setEnabled(False)
         triggers(self.copy_uuid, self.uuid_copied.emit)
 
+        self.find_uuid = QAction("&Find UUID...", owner)
+        self.find_uuid.setStatusTip("Show the texture that matches the UUID")
+        self.find_uuid.setEnabled(False)
+        triggers(self.find_uuid, self.uuid_sought.emit)
+
         edit_menu.addAction(self.copy)
         edit_menu.addAction(self.copy_uuid)
+
+        edit_menu.addSeparator()
+        edit_menu.addAction(self.find_uuid)
 
     def build_export_menu(self, owner: QWidget, exports: QMenu) -> None:
         self.exports = exports
@@ -290,15 +300,15 @@ class WindowActions(QObject):
         self.filter_color.setEnabled(False)
         triggers(self.filter_color, self.color_picked.emit)
 
-        self.match = QAction("&Image...", owner)
+        self.match = QAction("&File...", owner)
         self.match.setShortcut(QKeySequence(QKeySequence.StandardKey.Find))
         self.match.setStatusTip("Show the textures that look like a picture on disk")
         self.match.setEnabled(False)
         triggers(self.match, self.picture_picked.emit)
 
-        self.paste = QAction("Clip&board Image", owner)
+        self.paste = QAction("Clip&board", owner)
         self.paste.setShortcut(QKeySequence(QKeySequence.StandardKey.Paste))
-        self.paste.setStatusTip("Show the textures that look like the picture in the clipboard")
+        self.paste.setStatusTip("Filter by clipboard contents")
         self.paste.setEnabled(False)
         triggers(self.paste, self.picture_pasted.emit)
 
@@ -604,6 +614,7 @@ class WindowActions(QObject):
     def sync_find(self, *, opened: bool, asking: bool) -> None:
         """Nothing can be asked of a cache that is not open, or put down unless it was asked"""
 
+        self.find_uuid.setEnabled(opened)
         self.filter_color.setEnabled(opened)
         self.match.setEnabled(opened)
         self.paste.setEnabled(opened)

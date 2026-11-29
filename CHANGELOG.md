@@ -5,6 +5,8 @@ all notable changes to this project are documented in this file.
 ## unreleased
 
 - open the current texture cache in system file manager from the file menu
+- find a texture by its uuid from the edit menu or by paste.
+- filter menu labels adjusted
 
 ## v1.3.0 - 2026-11-19
 

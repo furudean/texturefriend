@@ -40,6 +40,7 @@ from texturefriend.app.actions import AppMenu, WindowActions
 from texturefriend.app.alerts import warn
 from texturefriend.app.drag import DRAG_LIMIT, file_data, staged
 from texturefriend.app.exporting import ExportRun, ask_for_directory
+from texturefriend.app.finding import ask_for_uuid, parsed_uuid
 from texturefriend.app.session import AppState
 from texturefriend.cache.decode import POOL_THREADS
 from texturefriend.cache.export import Format
@@ -222,6 +223,7 @@ class MainWindow(QMainWindow):
         self._actions.exported.connect(self.export_action)
         self._actions.copied.connect(self.copy_action)
         self._actions.uuid_copied.connect(self.copy_uuid_action)
+        self._actions.uuid_sought.connect(self.find_uuid_action)
         self._actions.color_picked.connect(self.filter_color_action)
         self._actions.picture_picked.connect(self.pick_action)
         self._actions.picture_pasted.connect(self.paste_action)
@@ -569,6 +571,52 @@ class MainWindow(QMainWindow):
 
         self._status.flash("Copied UUID to clipboard")
 
+    def go_to_texture(self, text: str) -> bool:
+        model = self._model
+
+        if model is None:
+            return False
+
+        uuid = parsed_uuid(text)
+
+        if uuid is None:
+            self._status.flash("Not a texture UUID")
+            return False
+
+        row = model.row(uuid)
+
+        if row is None:
+            if not model.holds(uuid):
+                self._status.flash("Texture is not in this cache")
+                return False
+
+            if not model.reveal(uuid):
+                self._status.flash("Please wait...")
+                return False
+
+            self.thinned_action()
+
+            row = model.row(uuid)
+
+        if row is None:
+            return False
+
+        index = model.index(row)
+
+        self._view.selectionModel().setCurrentIndex(index, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+        self._view.scrollTo(index, QListView.ScrollHint.PositionAtCenter)
+
+        return True
+
+    def find_uuid_action(self) -> None:
+        if self._model is None:
+            return
+
+        uuid = ask_for_uuid(self, parsed_uuid(QGuiApplication.clipboard().text()) or "")
+
+        if uuid is not None:
+            self.go_to_texture(uuid)
+
     def copy_image(self, model: TextureModel, texture: Texture) -> bool:
         QGuiApplication.setOverrideCursor(Qt.CursorShape.BusyCursor)
 
@@ -761,10 +809,20 @@ class MainWindow(QMainWindow):
         self.match_picture(image, path.name)
 
     def paste_action(self) -> None:
-        image = QGuiApplication.clipboard().image()
+        clipboard = QGuiApplication.clipboard()
+
+        if parsed_uuid(clipboard.text()):
+            self.go_to_texture(clipboard.text())
+            return
+
+        image = clipboard.image()
 
         if image.isNull():
-            warn(self, "There is no image on the clipboard.", "Copy a picture and try again.")
+            warn(
+                self,
+                "Invalid paste",
+                f"{APP_DISPLAY_NAME} does not understand what's on the clipboard. Can paste either a UUID or an image.",
+            )
             return
 
         self.match_picture(image, "the pasted image")
@@ -1059,6 +1117,23 @@ class MainWindow(QMainWindow):
         self.fill_preview()
         self.sync_export()
         self.sync_selection()
+
+        # the reset that hides it would land inside the selection change
+        QTimer.singleShot(0, self.conceal_unselected)
+
+    def conceal_unselected(self) -> None:
+        model = self._model
+
+        if model is None or model.revealed is None:
+            return
+
+        row = model.row(model.revealed)
+
+        if row is not None and self._view.selectionModel().isSelected(model.index(row)):
+            return
+
+        if model.conceal():
+            self.thinned_action()
 
     def sync_pane_tone(self) -> None:
         model = self._model

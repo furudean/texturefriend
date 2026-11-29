@@ -27,6 +27,8 @@ class Narrowing:
 
     scan: Scan | None = None
 
+    revealed: int | None = None
+
     order: Order = Order.CACHE
     descending: bool = True
 
@@ -68,7 +70,7 @@ class Narrowing:
         if not self.incomplete_hidden:
             return list(range(count))
 
-        return [row for row in range(count) if row not in self.incomplete]
+        return [row for row in range(count) if row not in self.incomplete or row == self.revealed]
 
     def flat_uuids(self, uuids: list[str]) -> set[str]:
         if self.scan is None:
@@ -92,7 +94,7 @@ class Narrowing:
 
         flat = self.scan.colors.flat if self.simple_hidden else set()
 
-        kept = [row for row in rows if row not in flat]
+        kept = [row for row in rows if row not in flat or row == self.revealed]
 
         # a picture is asked instead of the colours rather than inside them.
         # what a texture holds and what it looks like are different questions,
@@ -101,6 +103,9 @@ class Narrowing:
             kept = self.by_likeness(kept)
         elif self.colors:
             kept = self.by_color(kept)
+
+        if self.revealed is not None and self.revealed not in kept:
+            kept.insert(0, self.revealed)
 
         return self.ordered(kept)
 

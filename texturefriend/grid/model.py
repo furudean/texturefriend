@@ -492,12 +492,15 @@ class TextureModel(QAbstractListModel):
         return True
 
     def set_filters(self, colors: list[QColor]) -> bool:
+        self._narrowing.revealed = None
         self._narrowing.colors = list(colors)
 
         return self.apply_filters()
 
     def set_reference(self, image: QImage | None) -> bool:
         """Rank the grid against a picture, or against nothing when there is none"""
+
+        self._narrowing.revealed = None
 
         self._narrowing.reference = describe(image) if image is not None else None
 
@@ -521,15 +524,36 @@ class TextureModel(QAbstractListModel):
         self.reorder([self._textures[row] for row in self._narrowing.ordered(rows)])
 
     def set_simple_hidden(self, hidden: bool) -> bool:
+        self._narrowing.revealed = None
         self._narrowing.simple_hidden = hidden
 
         return self.apply_filters()
 
     def set_incomplete_hidden(self, hidden: bool) -> bool:
+        self._narrowing.revealed = None
         self._narrowing.incomplete_hidden = hidden
 
         if not hidden:
             self._scan.read_incomplete()
+
+        return self.apply_filters()
+
+    def holds(self, uuid: str) -> bool:
+        return uuid in self._positions
+
+    @property
+    def revealed(self) -> str | None:
+        row = self._narrowing.revealed
+
+        return self._textures[row].uuid if row is not None else None
+
+    def conceal(self) -> bool:
+        self._narrowing.revealed = None
+
+        return self.apply_filters()
+
+    def reveal(self, uuid: str) -> bool:
+        self._narrowing.revealed = self._positions[uuid]
 
         return self.apply_filters()
 
