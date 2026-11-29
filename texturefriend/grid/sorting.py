@@ -16,13 +16,13 @@ class Order(StrEnum):
 
 
 ORDER_LABELS = {
-    Order.CACHE: "By Cache Order",
-    Order.DIMENSIONS: "By Dimensions",
-    Order.DISK_SIZE: "By Disk Size",
+    Order.CACHE: "Cache Order",
+    Order.DIMENSIONS: "Dimensions",
+    Order.DISK_SIZE: "Disk Size",
 }
 
 # when a colour or a picture ranks the grid
-MATCH_LABEL = "By Best Match"
+MATCH_LABEL = "Best Match"
 
 
 class SortChanges(SettingsWatcher):
