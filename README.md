@@ -40,7 +40,7 @@ brew install --cask furudean/tap/texturefriend
 
 ### Install requirements
 
-| Platform | Runs on                                     |
+| Platform | Needs                                       |
 | -------- | ------------------------------------------- |
 | Mac      | macOS 13 Ventura or later, any arch         |
 | Windows  | Windows 10 or later, x86-64                 |
