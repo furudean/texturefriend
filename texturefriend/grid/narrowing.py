@@ -5,6 +5,7 @@ from PySide6.QtGui import QColor
 from texturefriend.cache.color import MATCH_FLOOR
 from texturefriend.cache.likeness import Descriptor, likeness
 from texturefriend.cache.scan import Scan
+from texturefriend.grid.alpha import Alpha
 from texturefriend.grid.sorting import Order
 
 SHORTLIST = 200
@@ -22,6 +23,8 @@ class Narrowing:
     # are being left out of the grid rather than only ringed in it
     simple_hidden: bool = False
 
+    alpha: Alpha = Alpha.ANY
+
     incomplete: frozenset[int] = frozenset()
     incomplete_hidden: bool = False
 
@@ -38,22 +41,33 @@ class Narrowing:
 
     @property
     def asking(self) -> bool:
-        return self.searching or self.simple_hidden
+        return self.searching or self.simple_hidden or self.thinning
 
     @property
     def searching(self) -> bool:
         return bool(self.colors) or self.reference is not None
 
     @property
+    def thinning(self) -> bool:
+        return self.alpha is not Alpha.ANY
+
+    @property
     def waiting(self) -> bool:
         if self.scan is None:
             return self.asking
 
-        return self.searching and not self.incomplete_hidden and not self.scan.everything
+        # alpha is read off the thumbnails, so it waits on the incomplete ones too
+        reading = self.searching or self.thinning
+
+        return reading and not self.incomplete_hidden and not self.scan.everything
 
     @property
     def narrowed(self) -> bool:
         return self.searching and self.scan is not None
+
+    @property
+    def filtering(self) -> bool:
+        return (self.searching or self.thinning) and self.scan is not None
 
     @property
     def matching(self) -> bool:
@@ -100,6 +114,10 @@ class Narrowing:
         flat = self.scan.colors.flat if self.simple_hidden else set()
 
         kept = [row for row in rows if row not in flat or row == self.revealed]
+
+        if self.thinning:
+            wanted = self.scan.alpha if self.alpha is Alpha.WITH else self.scan.opaque
+            kept = [row for row in kept if row in wanted or row == self.revealed]
 
         # a picture is asked instead of the colours rather than inside them.
         # what a texture holds and what it looks like are different questions,

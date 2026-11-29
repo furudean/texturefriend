@@ -47,6 +47,7 @@ from texturefriend.cache.export import Format
 from texturefriend.cache.recents import RecentCaches
 from texturefriend.cache.scan import KnownTraits, forget_gone, stamp
 from texturefriend.cache.suggested import paths as suggested_paths
+from texturefriend.grid.alpha import AlphaChanges, alpha_filter
 from texturefriend.grid.cards import grid_cards, stack_textures
 from texturefriend.grid.cellcache import remove_cells
 from texturefriend.grid.cells import CELL_PADDING, CellDelegate, TextureGrid
@@ -256,6 +257,8 @@ class MainWindow(QMainWindow):
 
         SortChanges.shared().changed.connect(self.sort_action)
 
+        AlphaChanges.shared().changed.connect(self.alpha_action)
+
         # both entries come up out of their stored settings, before anything is
         # listening to them, so the pane and the window are put where the menu
         # already says they are here
@@ -337,6 +340,7 @@ class MainWindow(QMainWindow):
         CheckerboardChanges.shared().changed.disconnect(self.restyle)
         CellSizeChanges.shared().changed.disconnect(self.resize_cells)
         SortChanges.shared().changed.disconnect(self.sort_action)
+        AlphaChanges.shared().changed.disconnect(self.alpha_action)
 
         if self._job is not None:
             self._job.shutdown()
@@ -885,6 +889,14 @@ class MainWindow(QMainWindow):
 
         self.hiding_applied(applied=model.set_simple_hidden(not shown))
 
+    def alpha_action(self) -> None:
+        model = self._model
+
+        if model is None:
+            return
+
+        self.hiding_applied(applied=model.set_alpha(alpha_filter()))
+
     def hiding_applied(self, *, applied: bool) -> None:
         if not applied:
             self._status.set_summary(SCANNING_MESSAGE)
@@ -974,7 +986,7 @@ class MainWindow(QMainWindow):
         if model is not None and model.scanning:
             return SCANNING_MESSAGE
 
-        if model is None or not model.narrowed:
+        if model is None or not model.filtering:
             return self.grid_summary()
 
         if model.matching:
@@ -1451,6 +1463,7 @@ class MainWindow(QMainWindow):
 
         model.set_order(sort_order(), descending=sort_descending())
         model.set_simple_hidden(not self.showing_simple())
+        model.set_alpha(alpha_filter())
         model.set_reference(self._filters.reference())
         model.set_filters(self._filters.colors())
 

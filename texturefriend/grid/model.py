@@ -19,6 +19,7 @@ from texture_courier import Texture, TextureCache, TextureCacheError
 from texturefriend.cache.decode import declared_size
 from texturefriend.cache.likeness import describe
 from texturefriend.cache.scan import CacheScan, KnownTraits, Scan
+from texturefriend.grid.alpha import Alpha
 from texturefriend.grid.cellcache import insert_cell, nearest_cell, remove_cells
 from texturefriend.grid.decodes import FULL_SIZE, FullDecodes, PreviewDecodes
 from texturefriend.grid.narrowing import Narrowing
@@ -246,6 +247,10 @@ class TextureModel(QAbstractListModel):
     @property
     def colors(self) -> list[QColor]:
         return list(self._narrowing.colors)
+
+    @property
+    def filtering(self) -> bool:
+        return self._narrowing.filtering
 
     def hidden(self) -> int:
         return self._narrowing.hidden()
@@ -530,6 +535,12 @@ class TextureModel(QAbstractListModel):
     def set_simple_hidden(self, hidden: bool) -> bool:
         self._narrowing.revealed = None
         self._narrowing.simple_hidden = hidden
+
+        return self.apply_filters()
+
+    def set_alpha(self, alpha: Alpha) -> bool:
+        self._narrowing.revealed = None
+        self._narrowing.alpha = alpha
 
         return self.apply_filters()
 

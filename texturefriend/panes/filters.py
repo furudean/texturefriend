@@ -1,16 +1,21 @@
 from collections.abc import Callable, Iterable
 from functools import partial
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import (
+    QApplication,
     QColorDialog,
+    QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
+    QLabel,
     QToolBar,
     QToolButton,
     QWidget,
 )
 
+from texturefriend.panes.alpha import AlphaButton
 from texturefriend.panes.chips import CHIP_GAP, CHIP_MARGIN, CHIP_SIZE, FADED, Chip
 from texturefriend.panes.reference import ReferenceChip
 
@@ -46,6 +51,14 @@ CONTRAST_CLIP = 0.1
 
 EDGE_DARKER = 118
 
+ZONE_LABEL_GAP = 4
+ZONE_RULE_GAP = 8
+RULE_HEIGHT = 16
+
+ZONE_LABEL_OPACITY = 0.55
+
+ADD_ICON_SIZE = 12
+
 
 def luminance(color: QColor) -> float:
     channels = (color.redF(), color.greenF(), color.blueF())
@@ -70,6 +83,16 @@ def contrast(ink: QColor, ground: QColor) -> float:
         return 0.0
 
     return (abs(reach) - CONTRAST_TRIM) * 100
+
+
+def plus_button(parent: QWidget, tip: str) -> QToolButton:
+    button = QToolButton(parent)
+    button.setText("+")
+    button.setIcon(QIcon.fromTheme("plus", QIcon.fromTheme(QIcon.ThemeIcon.ListAdd)))
+    button.setIconSize(QSize(ADD_ICON_SIZE, ADD_ICON_SIZE))
+    button.setToolTip(tip)
+
+    return button
 
 
 class Swatch(Chip):
@@ -174,9 +197,7 @@ class FilterBar(QToolBar):
 
         row.setSpacing(CHIP_GAP)
 
-        self._add = QToolButton(body)
-        self._add.setText("Filter Color...")
-        self._add.setToolTip("Add a color to filter textures by")
+        self._add = plus_button(body, "Add a color to filter textures by")
         self._add.clicked.connect(self.add_action)
 
         self._chips = QHBoxLayout()
@@ -191,20 +212,51 @@ class FilterBar(QToolBar):
         self._picture.setSpacing(CHIP_GAP)
         self._picture.addStrut(CHIP_SIZE + 2 * CHIP_MARGIN)
 
-        self._match = QToolButton(body)
-        self._match.setText("Match Image...")
-        self._match.setToolTip("Show the textures that look like a picture")
+        self._match = plus_button(body, "Choose a picture to find textures that look like it")
         self._match.clicked.connect(self.picking)
 
+        self.zone(row, "Color")
         row.addLayout(self._chips)
         row.addWidget(self._add)
+
+        self.rule(row)
+
+        self.zone(row, "Image")
         row.addLayout(self._picture)
         row.addWidget(self._match)
+
+        self.rule(row)
+
+        self.zone(row, "Alpha")
+        row.addWidget(AlphaButton(body))
+
         row.addStretch(1)
 
         self.addWidget(body)
 
         self.restore()
+
+    def zone(self, row: QHBoxLayout, name: str) -> None:
+        label = QLabel(name, row.parentWidget())
+        label.setFont(QApplication.font(self._add))
+
+        fade = QGraphicsOpacityEffect(label)
+        fade.setOpacity(ZONE_LABEL_OPACITY)
+        label.setGraphicsEffect(fade)
+
+        row.addWidget(label)
+        row.addSpacing(ZONE_LABEL_GAP)
+
+    def rule(self, row: QHBoxLayout) -> None:
+        line = QFrame(row.parentWidget())
+        line.setFrameShape(QFrame.Shape.VLine)
+        line.setFrameShadow(QFrame.Shadow.Plain)
+        line.setForegroundRole(QPalette.ColorRole.Mid)
+        line.setFixedHeight(RULE_HEIGHT)
+
+        row.addSpacing(ZONE_RULE_GAP)
+        row.addWidget(line)
+        row.addSpacing(ZONE_RULE_GAP)
 
     def colors(self) -> list[QColor]:
         return [swatch.color for swatch in self._swatches if swatch.isChecked()]

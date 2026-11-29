@@ -18,6 +18,7 @@ from texturefriend.cache.export import (
 )
 from texturefriend.cache.recents import RecentCaches
 from texturefriend.cache.suggested import paths as suggested_paths
+from texturefriend.grid.alpha import ALPHA_LABELS, Alpha, AlphaChanges, alpha_filter, set_alpha_filter
 from texturefriend.grid.sorting import (
     ORDER_LABELS,
     Order,
@@ -181,6 +182,7 @@ class WindowActions(QObject):
         # is only answered by a window the action can be reached from
         self.build_toggles(owner)
         self.build_sort(owner)
+        self.build_alpha(owner)
 
         self.build_file_menu(owner, menu.addMenu("&File"))
         self.build_edit_menu(owner, menu.addMenu("&Edit"))
@@ -326,6 +328,7 @@ class WindowActions(QObject):
         filter_menu.addSeparator()
         filter_menu.addAction(self.incomplete)
         filter_menu.addAction(self.simple)
+        filter_menu.addMenu("&Alpha").addActions(list(self._alphas.values()))
 
         filter_menu.addSeparator()
         filter_menu.addAction(self.disable)
@@ -436,6 +439,25 @@ class WindowActions(QObject):
 
         self.sync_sort()
 
+    def build_alpha(self, owner: QWidget) -> None:
+        self._alphas: dict[Alpha, QAction] = {}
+
+        alphas = QActionGroup(owner)
+        alphas.setExclusive(True)
+
+        for alpha, (label, tip) in ALPHA_LABELS.items():
+            entry = QAction(label, owner)
+            entry.setStatusTip(tip)
+            entry.setCheckable(True)
+            entry.setActionGroup(alphas)
+            triggers(entry, partial(set_alpha_filter, alpha))
+
+            self._alphas[alpha] = entry
+
+        AlphaChanges.shared().changed.connect(self.sync_alpha)
+
+        self.sync_alpha()
+
     def build_zoom(self, owner: QWidget) -> None:
         in_keys = [*QKeySequence.keyBindings(QKeySequence.StandardKey.ZoomIn), QKeySequence("Ctrl+=")]
 
@@ -489,6 +511,7 @@ class WindowActions(QObject):
         CellSizeChanges.shared().changed.disconnect(self.sync_zoom)
         ExportFormatChanges.shared().changed.disconnect(self.sync_export_format)
         SortChanges.shared().changed.disconnect(self.sync_sort)
+        AlphaChanges.shared().changed.disconnect(self.sync_alpha)
 
     def sync_zoom(self) -> None:
         # the ladder has ends, and an entry that would do nothing says so
@@ -509,6 +532,9 @@ class WindowActions(QObject):
         # the cache's own order has no direction to it
         self.ascending.setEnabled(order is not Order.CACHE)
         self.descending.setEnabled(order is not Order.CACHE)
+
+    def sync_alpha(self) -> None:
+        self._alphas[alpha_filter()].setChecked(True)
 
     def sync_export_format(self) -> None:
         current = export_format()

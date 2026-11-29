@@ -41,7 +41,7 @@ def grid_summary(model: TextureModel, entries: int, *, counting_incomplete: bool
 
 
 def empty_message(model: TextureModel | None) -> str:
-    if model is None or not (model.narrowed or model.hidden()):
+    if model is None or not (model.filtering or model.hidden()):
         return "Cache is empty"
 
     return "No textures match filters"

@@ -2,7 +2,7 @@ import logging
 import time
 from collections import deque
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QImage
@@ -17,6 +17,7 @@ from texturefriend.cache.color import (
     Signature,
     signature,
 )
+from texturefriend.cache.decode import GREY_ALPHA, RGBA
 from texturefriend.cache.likeness import Descriptor, LikenessIndex, describe
 from texturefriend.view.images import thumbnail_pixels
 
@@ -40,12 +41,15 @@ class Scan:
 
     # false until the incomplete textures are read
     everything: bool = True
+    alpha: set[int] = field(default_factory=set)
+    opaque: set[int] = field(default_factory=set)
 
 
 @dataclass(frozen=True)
 class Traits:
     signature: Signature | None
     descriptor: Descriptor | None
+    alpha: bool | None = None
 
 
 type Stamp = tuple[str, int, int]
@@ -81,6 +85,8 @@ class CacheScan(QObject):
 
         self._colors = ColorIndex(len(textures))
         self._likeness = LikenessIndex(len(textures))
+        self._alpha: set[int] = set()
+        self._opaque: set[int] = set()
 
         self._left: deque[tuple[int, Texture]] = deque()
         self._held: list[tuple[int, Texture]] = []
@@ -134,7 +140,9 @@ class CacheScan(QObject):
                 return
 
         self._timer.stop()
-        self.done.emit(Scan(self._colors, self._likeness, everything=not self._held))
+        self.done.emit(
+            Scan(self._colors, self._likeness, everything=not self._held, alpha=self._alpha, opaque=self._opaque)
+        )
 
     def read(self, row: int, texture: Texture) -> None:
         found = self.traits(texture) or Traits(None, None)
@@ -149,6 +157,9 @@ class CacheScan(QObject):
         if found.descriptor is not None:
             self._likeness.add(row, found.descriptor)
 
+        if found.alpha is not None:
+            (self._alpha if found.alpha else self._opaque).add(row)
+
     def traits(self, texture: Texture) -> Traits | None:
         kept = self.thumbnail(texture)
 
@@ -160,7 +171,7 @@ class CacheScan(QObject):
         if image.isNull():
             return None
 
-        return Traits(self.signature(texture, kept, image), describe(image))
+        return Traits(self.signature(texture, kept, image), describe(image), kept.components in (GREY_ALPHA, RGBA))
 
     def thumbnail(self, texture: Texture) -> Thumbnail | None:
         try:

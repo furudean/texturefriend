@@ -10,6 +10,7 @@ from PySide6.QtCore import QSize, QThread
 from texture_courier import TextureCacheError
 
 GREYSCALE = 1
+GREY_ALPHA = 2
 RGB = 3
 RGBA = 4
 

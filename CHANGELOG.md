@@ -8,6 +8,8 @@ all notable changes to this project are documented in this file.
 - find a texture by its uuid from the edit menu or by paste.
 - filter and sort menu labels adjusted
 - grid shows a match percentage on each texture when relevant
+- filter textures by alpha channel from the filter menu or the filter bar
+- filter bar was redesigned
 
 ## v1.3.0 - 2026-11-19
 
