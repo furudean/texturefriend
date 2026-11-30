@@ -142,15 +142,19 @@ def qcolor(color: Color) -> QColor:
     return QColor.fromRgbF(*color.convert("srgb").fit().coords())
 
 
+def srgb(color: QColor) -> Color:
+    return Color("srgb", [color.redF(), color.greenF(), color.blueF()])
+
+
 def relit(color: QColor, step: float) -> QColor:
-    shifted = Color("srgb", [color.redF(), color.greenF(), color.blueF()]).convert("oklch")
+    shifted = srgb(color).convert("oklch")
     shifted["lightness"] = min(max(shifted["lightness"] + step, 0.0), 1.0)
 
     return qcolor(shifted)
 
 
 def oklch_lightness(color: QColor) -> float:
-    return float(Color("srgb", [color.redF(), color.greenF(), color.blueF()]).convert("oklch")["lightness"])
+    return float(srgb(color).convert("oklch")["lightness"])
 
 
 @cache
