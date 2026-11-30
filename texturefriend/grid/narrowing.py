@@ -2,7 +2,6 @@ from dataclasses import dataclass, field
 
 from PySide6.QtGui import QColor
 
-from texturefriend.cache.color import MATCH_FLOOR
 from texturefriend.cache.likeness import Descriptor, likeness
 from texturefriend.cache.scan import Scan
 from texturefriend.grid.alpha import Alpha
@@ -161,11 +160,7 @@ class Narrowing:
 
         scores = scan.colors.scores(self.colors)
 
-        # a texture has to hold some of every colour asked for, and the more
-        # colours are asked for the less of each one any texture can be
-        floor = MATCH_FLOOR / len(self.colors)
-
-        kept = [row for row in rows if scores[row] >= floor]
+        kept = [row for row in rows if scores[row] > 0]
         kept.sort(key=lambda row: -scores[row])
 
         self.scores = {row: scores[row] for row in kept}

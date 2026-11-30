@@ -1,10 +1,11 @@
 import logging
+import threading
 import time
 from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
-from PySide6.QtCore import QObject, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal, Slot
 from PySide6.QtGui import QImage
 from texture_courier import Texture, TextureCacheError, Thumbnail
 
@@ -15,17 +16,22 @@ from texturefriend.cache.color import (
     FLAT_MAX_DENSITY,
     ColorIndex,
     Signature,
+    packed,
+    palette,
     signature,
 )
-from texturefriend.cache.decode import GREY_ALPHA, RGBA
+from texturefriend.cache.decode import GREY_ALPHA, POOL_THREADS, RGBA
 from texturefriend.cache.likeness import Descriptor, LikenessIndex, describe
-from texturefriend.view.images import thumbnail_pixels
+from texturefriend.view.images import decode_image, thumbnail_pixels
 
 log = logging.getLogger(__name__)
 
 PLACEHOLDER_BYTE = 0x80
 
 SLICE_SECONDS = 0.004
+
+# more than the threads, so a thread that finishes has its next decode waiting
+COLORS_IN_FLIGHT = POOL_THREADS * 2
 
 
 def placeholder(kept: Thumbnail) -> bool:
@@ -70,6 +76,60 @@ def forget_gone(known: KnownTraits, textures: Iterable[Texture]) -> None:
         del known[key]
 
 
+def wants_colors(texture: Texture, found: Traits) -> bool:
+    return found.signature is not None and not found.signature.flat and texture.complete
+
+
+def color_pixels(texture: Texture, reads: threading.Lock) -> bytes | None:
+    try:
+        with reads:
+            codestream = texture.codestream()
+
+        # decode at reduced resolution. we compromise quality over speed
+        image = decode_image(codestream, fit=QSize(64, 64))
+    except (TextureCacheError, OSError) as e:
+        log.debug("no color decode for %s: %s", texture.uuid, e)
+
+        return None
+
+    # every other pixel each way quarters the color count, the scan's main cost.
+    # a sample still crosses a thin line that a smooth downscale would blend away
+    sampled = image.scaled(
+        max(1, image.width() // 2),
+        max(1, image.height() // 2),
+        Qt.AspectRatioMode.IgnoreAspectRatio,
+        Qt.TransformationMode.FastTransformation,
+    )
+
+    return packed(sampled)
+
+
+def colored(found: Traits, raw: bytes | None) -> Traits:
+    if not raw or found.signature is None:
+        return found
+
+    return replace(found, signature=replace(found.signature, colors=palette(raw) or []))
+
+
+class ColorSignals(QObject):
+    landed = Signal(int, object, object, object)
+
+
+class ColorTask(QRunnable):
+    def __init__(self, row: int, texture: Texture, found: Traits, reads: threading.Lock, signals: ColorSignals):
+        super().__init__()
+
+        self._row = row
+        self._texture = texture
+        self._found = found
+        self._reads = reads
+        self._signals = signals
+
+    @Slot()
+    def run(self) -> None:
+        self._signals.landed.emit(self._row, self._texture, self._found, color_pixels(self._texture, self._reads))
+
+
 class CacheScan(QObject):
     done = Signal(object)
 
@@ -78,10 +138,12 @@ class CacheScan(QObject):
         textures: list[Texture],
         known: KnownTraits | None = None,
         parent: QObject | None = None,
+        reads: threading.Lock | None = None,
     ) -> None:
         super().__init__(parent)
 
         self._known: KnownTraits = known if known is not None else {}
+        self._reads = reads if reads is not None else threading.Lock()
 
         self._colors = ColorIndex(len(textures))
         self._likeness = LikenessIndex(len(textures))
@@ -90,6 +152,17 @@ class CacheScan(QObject):
 
         self._left: deque[tuple[int, Texture]] = deque()
         self._held: list[tuple[int, Texture]] = []
+
+        self._landed: deque[tuple[int, Texture, Traits, bytes | None]] = deque()
+        self._flying = 0
+        self._paused = False
+        self._cancelled = False
+
+        self._pool = QThreadPool(self)
+        self._pool.setMaxThreadCount(POOL_THREADS)
+
+        self._signals = ColorSignals(self)
+        self._signals.landed.connect(self.land)
 
         for row, texture in enumerate(textures):
             found = self._known.get(stamp(texture))
@@ -118,41 +191,98 @@ class CacheScan(QObject):
         self.resume()
 
     def cancel(self) -> None:
+        self._cancelled = True
         self._left.clear()
         self._held = []
+        self._landed.clear()
         self._timer.stop()
 
+        self._pool.clear()
+        self._pool.waitForDone()
+
     def pause(self) -> None:
+        self._paused = True
         self._timer.stop()
 
     def resume(self) -> None:
-        if self._left:
+        self._paused = False
+
+        if self._left or self._landed:
             self._timer.start()
 
     @Slot()
     def step(self) -> None:
         stop = time.perf_counter() + SLICE_SECONDS
 
-        while self._left:
-            self.read(*self._left.popleft())
+        while True:
+            if self._landed:
+                self.file_landed(*self._landed.popleft())
+            elif self._left and self._flying < COLORS_IN_FLIGHT:
+                self.read(*self._left.popleft())
+            else:
+                break
 
-            if self._left and time.perf_counter() >= stop:
+            if time.perf_counter() >= stop:
                 return
 
+        # whatever is left waits on a decode, and its landing starts the timer again
         self._timer.stop()
-        self.done.emit(
-            Scan(self._colors, self._likeness, everything=not self._held, alpha=self._alpha, opaque=self._opaque)
-        )
+
+        if not self._flying:
+            self.done.emit(
+                Scan(self._colors, self._likeness, everything=not self._held, alpha=self._alpha, opaque=self._opaque)
+            )
 
     def read(self, row: int, texture: Texture) -> None:
-        self.file(row, self.known(texture))
+        key = stamp(texture)
+        found = self._known.get(key)
+
+        if found is None:
+            found = self.traits(texture) or Traits(None, None)
+
+            if wants_colors(texture, found):
+                self._flying += 1
+                self._pool.start(ColorTask(row, texture, found, self._reads, self._signals))
+
+                return
+
+            self._known[key] = found
+
+        self.file(row, found)
+
+    @Slot(int, object, object, object)
+    def land(self, row: int, texture: Texture, found: Traits, raw: bytes | None) -> None:
+        if self._cancelled:
+            return
+
+        self._flying -= 1
+        self._landed.append((row, texture, found, raw))
+
+        if not self._paused:
+            self._timer.start()
+
+    def file_landed(self, row: int, texture: Texture, found: Traits, raw: bytes | None) -> None:
+        key = stamp(texture)
+
+        # the inspector may have asked for this texture while it was out
+        known = self._known.get(key)
+
+        if known is None:
+            known = self._known[key] = colored(found, raw)
+
+        self.file(row, known)
 
     def known(self, texture: Texture) -> Traits:
         key = stamp(texture)
         found = self._known.get(key)
 
         if found is None:
-            found = self._known[key] = self.traits(texture) or Traits(None, None)
+            found = self.traits(texture) or Traits(None, None)
+
+            if wants_colors(texture, found):
+                found = colored(found, color_pixels(texture, self._reads))
+
+            self._known[key] = found
 
         return found
 

@@ -74,9 +74,6 @@ MERGE = 11.0
 # how far out a color is still worth working out the falloff for, in sigmas
 CUTOFF = 3.0
 
-# how much of a texture has to be near a color before it is worth showing
-MATCH_FLOOR = 0.12
-
 # how far apart two of a texture's raw channel levels can stand and still be
 # the one color. a thumbnail is decoded out of a lossy codestream, so a texture
 # painted one flat color comes back a level or two either side of it
@@ -246,6 +243,19 @@ def signature(image: QImage) -> Signature | None:
     if not raw:
         return None
 
+    colors = palette(raw)
+
+    if colors is None:
+        return Signature(flat=True, clear=True)
+
+    color, opacity = spans(raw)
+
+    return Signature(colors, flat=color <= FLAT_RANGE and opacity <= FLAT_ALPHA_RANGE)
+
+
+def palette(raw: bytes) -> list[tuple[Lab, float]] | None:
+    """An image's main colors with their shares, or None when nothing in it shows"""
+
     counts = counted(raw)
     gathered: dict[tuple[int, int, int], list[float]] = {}
 
@@ -275,23 +285,16 @@ def signature(image: QImage) -> Signature | None:
             bin[3] += blue_yellow * weight
 
     if not shown:
-        return Signature(flat=True, clear=True)
+        return None
 
     coverage = min(1.0, shown / (total * MIN_COVERAGE))
 
     top = sorted(merged(gathered.values()), key=lambda bin: bin[0], reverse=True)[:CLUSTERS]
 
-    colors = [
+    return [
         ((lightness, green_red, blue_yellow), weight / shown * coverage)
         for weight, lightness, green_red, blue_yellow in top
     ]
-
-    color, opacity = spans(raw)
-
-    # the thumbnail is only half of it: the cache keeps some of them at a
-    # single pixel, which is one solid color whatever it was reduced from, so
-    # what the bytes say is what settles those
-    return Signature(colors, flat=color <= FLAT_RANGE and opacity <= FLAT_ALPHA_RANGE)
 
 
 def merged(bins: Iterable[list[float]]) -> list[list[float]]:

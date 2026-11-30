@@ -206,7 +206,7 @@ class TextureModel(QAbstractListModel):
         self._preview_signals = DecodeSignals(self)
         self._preview_signals.done.connect(self.preview_decoded)
 
-        self._scan = CacheScan(self._textures, known, self)
+        self._scan = CacheScan(self._textures, known, self, reads=self._decodes.reads)
         self._scan.done.connect(self.scanned)
 
         if not incomplete_hidden:

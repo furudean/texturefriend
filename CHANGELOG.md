@@ -4,6 +4,8 @@ all notable changes to this project are documented in this file.
 
 ## unreleased
 
+- vastly improve color detection by looking at the full texture instead of
+  thumbnails
 - inspector shows a texture's detected characteristics
 - click a color in the inspector to filter textures by it
 - inspector scrolls when its contents don't fit, instead of squeezing them
