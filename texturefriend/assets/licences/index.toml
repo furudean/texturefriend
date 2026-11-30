@@ -1,4 +1,10 @@
 [[license]]
+name = "coloraide"
+licence = "MIT"
+homepage = "https://github.com/facelessuser/coloraide"
+file = "coloraide.txt"
+
+[[license]]
 name = "ICU"
 licence = "Unicode-3.0"
 homepage = "https://icu.unicode.org"

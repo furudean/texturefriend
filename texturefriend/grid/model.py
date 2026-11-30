@@ -18,7 +18,7 @@ from texture_courier import Texture, TextureCache, TextureCacheError
 
 from texturefriend.cache.decode import declared_size
 from texturefriend.cache.likeness import describe
-from texturefriend.cache.scan import CacheScan, KnownTraits, Scan
+from texturefriend.cache.scan import CacheScan, KnownTraits, Scan, Traits
 from texturefriend.grid.alpha import Alpha
 from texturefriend.grid.cellcache import insert_cell, nearest_cell, remove_cells
 from texturefriend.grid.decodes import FULL_SIZE, FullDecodes, PreviewDecodes
@@ -257,6 +257,9 @@ class TextureModel(QAbstractListModel):
 
     def texture(self, row: int) -> Texture:
         return self._filtered_textures[row]
+
+    def traits(self, texture: Texture) -> Traits:
+        return self._scan.known(texture)
 
     def row(self, uuid: str) -> int | None:
         return self._filtered_rows.get(uuid)

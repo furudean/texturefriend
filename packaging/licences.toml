@@ -1,5 +1,6 @@
 # python packages bundled into the app, read from their installed metadata
 packages = [
+    "coloraide",
     "imagecodecs",
     "numpy",
     "pillow",

@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 license = "MIT"
 dependencies = [
+    "coloraide>=8.17",
     "imagecodecs>=2026.10.10",
     "pillow>=13.0.0",
     "pyside6>=6.12.0",

@@ -145,10 +145,16 @@ class CacheScan(QObject):
         )
 
     def read(self, row: int, texture: Texture) -> None:
-        found = self.traits(texture) or Traits(None, None)
-        self._known[stamp(texture)] = found
+        self.file(row, self.known(texture))
 
-        self.file(row, found)
+    def known(self, texture: Texture) -> Traits:
+        key = stamp(texture)
+        found = self._known.get(key)
+
+        if found is None:
+            found = self._known[key] = self.traits(texture) or Traits(None, None)
+
+        return found
 
     def file(self, row: int, found: Traits) -> None:
         if found.signature is not None:

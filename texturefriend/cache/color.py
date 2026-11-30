@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from functools import cache
 from math import cbrt, dist, exp, hypot
 
+from coloraide import Color
 from PySide6.QtGui import QColor, QImage
 
 type Lab = tuple[float, float, float]
@@ -124,54 +125,32 @@ LEVELS = 1 << QUANTUM
 # colors anyone reaches for first, land exactly on themselves
 QUANTIZE = bytes(round((value >> (8 - QUANTUM)) * 255 / (LEVELS - 1)) for value in range(256))
 
-# srgb's transfer curve, which is the only per channel work in the conversion.
-# the foot of the curve is a straight line of this slope, and the rest of it is
-# the power law above, both as the standard writes them
-SRGB_TOE_SLOPE = 12.92
-SRGB_TOE_END = 10
-SRGB_OFFSET = 0.055
-SRGB_GAMMA = 2.4
-
-LINEAR = [
-    value / (255 * SRGB_TOE_SLOPE)
-    if value <= SRGB_TOE_END
-    else ((value / 255 + SRGB_OFFSET) / (1 + SRGB_OFFSET)) ** SRGB_GAMMA
-    for value in range(256)
-]
-
-# the two constants cielab is cut at, written as cie's own integers rather than
-# as the rounded decimals the older printings of the standard carry
-CIE_EPSILON_NUMERATOR = 216
-CIE_KAPPA_NUMERATOR = 24389
-CIE_KAPPA_DENOMINATOR = 27
-
-EPSILON = CIE_EPSILON_NUMERATOR / CIE_KAPPA_NUMERATOR
-KAPPA = CIE_KAPPA_NUMERATOR / CIE_KAPPA_DENOMINATOR
-WHITE_X = 0.95047
-WHITE_Z = 1.08883
-
 
 @cache
 def to_lab(rgb: int) -> Lab:
-    """CIELAB for a packed rgb color, which is a space distance means something in
+    channels = [((rgb >> 16) & 0xFF) / 255, ((rgb >> 8) & 0xFF) / 255, (rgb & 0xFF) / 255]
+    lightness, green_red, blue_yellow = Color("srgb", channels).convert("lab-d65").coords()
 
-    Kept, since a cache is read one rounded color at a time and the same few
-    thousand of them come round again and again.
-    """
+    return lightness, green_red, blue_yellow
 
-    red = LINEAR[(rgb >> 16) & 0xFF]
-    green = LINEAR[(rgb >> 8) & 0xFF]
-    blue = LINEAR[rgb & 0xFF]
 
-    x = (0.4124564 * red + 0.3575761 * green + 0.1804375 * blue) / WHITE_X
-    y = 0.2126729 * red + 0.7151522 * green + 0.0721750 * blue
-    z = (0.0193339 * red + 0.1191920 * green + 0.9503041 * blue) / WHITE_Z
+def from_lab(lab: Lab) -> QColor:
+    return qcolor(Color("lab-d65", list(lab)))
 
-    fx = cbrt(x) if x > EPSILON else (KAPPA * x + 16) / 116
-    fy = cbrt(y) if y > EPSILON else (KAPPA * y + 16) / 116
-    fz = cbrt(z) if z > EPSILON else (KAPPA * z + 16) / 116
 
-    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+def qcolor(color: Color) -> QColor:
+    return QColor.fromRgbF(*color.convert("srgb").fit().coords())
+
+
+def relit(color: QColor, step: float) -> QColor:
+    shifted = Color("srgb", [color.redF(), color.greenF(), color.blueF()]).convert("oklch")
+    shifted["lightness"] = min(max(shifted["lightness"] + step, 0.0), 1.0)
+
+    return qcolor(shifted)
+
+
+def oklch_lightness(color: QColor) -> float:
+    return float(Color("srgb", [color.redF(), color.greenF(), color.blueF()]).convert("oklch")["lightness"])
 
 
 @cache

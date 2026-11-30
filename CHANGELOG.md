@@ -2,6 +2,13 @@
 
 all notable changes to this project are documented in this file.
 
+## unreleased
+
+- inspector shows a texture's detected characteristics
+- click a color in the inspector to filter textures by it
+- inspector scrolls when its contents don't fit, instead of squeezing them
+- inspector breaks a long uuid evenly across two lines
+
 ## v1.4.0 - 2026-11-29
 
 - open the current texture cache in system file manager from the file menu

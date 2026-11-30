@@ -1,32 +1,44 @@
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
+    QColor,
     QContextMenuEvent,
+    QHelpEvent,
+    QKeyEvent,
+    QKeySequence,
     QMouseEvent,
     QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPen,
     QPixmap,
     QResizeEvent,
 )
 from PySide6.QtWidgets import (
     QApplication,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QMenu,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QStyle,
     QStyleOptionButton,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
 from texture_courier import Texture
 
+from texturefriend.cache.color import Lab, from_lab, oklch_lightness, relit
 from texturefriend.cache.export import FORMATS, Format
+from texturefriend.cache.scan import Traits
 from texturefriend.grid.cells import paint_texture, texture_brush
 from texturefriend.grid.decodes import FULL_SIZE
 from texturefriend.view.checkerboard import cycle_pane_tone
 from texturefriend.view.formatting import format_count, format_size, format_time
-from texturefriend.view.widgets import ClickTracker, bold, copyable, dim, height_for_width, wrapped
+from texturefriend.view.widgets import ClickTracker, bold, border_color, copyable, dim, height_for_width, wrapped
 
 INSPECTOR_WIDTH = 260
 INSPECTOR_MIN_WIDTH = 200
@@ -39,6 +51,15 @@ HEADING_SPACING = 10
 
 LABEL_SPACING = 12
 ROW_SPACING = 4
+
+STRIP_HEIGHT = 14
+STRIP_RADIUS = 3
+
+# oklch lightness steps for a hovered and a pressed segment
+HOVER_SHIFT = 0.07
+PRESSED_SHIFT = 0.14
+LIGHTEN_BOOST = 2.0
+MID_LIGHTNESS = 0.6
 
 
 def card_room(room: QSize) -> QSize:
@@ -170,6 +191,187 @@ class SidebarLabel(QLabel):
         self.setPixmap(rounded)
 
 
+class ColorStrip(QWidget):
+    """A texture's main colors, each as wide as its share of the visible pixels"""
+
+    picked = Signal(QColor)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+
+        self._colors: list[tuple[QColor, float]] = []
+        self._hovered: int | None = None
+        self._pressed: int | None = None
+
+        self.setMouseTracking(True)
+
+        self.setFixedHeight(STRIP_HEIGHT)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set_colors(self, colors: list[tuple[Lab, float]]) -> None:
+        # rounded to 8 bits a channel, so the filter bar sees the same color it
+        # would get from its own picker
+        self._colors = [(QColor(from_lab(lab).rgb()), weight) for lab, weight in colors]
+        self._hovered = None
+        self._pressed = None
+
+        self.update()
+
+    def segments(self) -> list[tuple[QRectF, QColor, float]]:
+        total = sum(weight for _, weight in self._colors)
+
+        if not total:
+            return []
+
+        box = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        left = box.left()
+        found = []
+
+        for color, weight in self._colors:
+            width = box.width() * weight / total
+            found.append((QRectF(left, box.top(), width, box.height()), color, weight))
+            left += width
+
+        return found
+
+    def segment_at(self, at: QPoint) -> int | None:
+        for index, (box, _, _) in enumerate(self.segments()):
+            if box.left() <= at.x() < box.right():
+                return index
+
+        return None
+
+    def hover(self, index: int | None) -> None:
+        if index != self._hovered:
+            self._hovered = index
+            self.update()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        self.hover(self.segment_at(event.position().toPoint()))
+
+    def leaveEvent(self, event: QEvent) -> None:
+        self.hover(None)
+
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressed = self.segment_at(event.position().toPoint())
+            self.update()
+
+        event.accept()
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        pressed, self._pressed = self._pressed, None
+        self.update()
+
+        if pressed is not None and pressed == self.segment_at(event.position().toPoint()):
+            self.picked.emit(self._colors[pressed][0])
+
+        event.accept()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        outline = QPainterPath()
+        outline.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), STRIP_RADIUS, STRIP_RADIUS)
+
+        painter.save()
+        painter.setClipPath(outline)
+
+        for index, (box, color, _) in enumerate(self.segments()):
+            painter.fillRect(box.adjusted(0, 0, 1, 0), self.shade(index, color))
+
+        painter.restore()
+
+        painter.setPen(QPen(border_color(self.palette()), 1))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(outline)
+
+    def shade(self, index: int, color: QColor) -> QColor:
+        if index == self._pressed:
+            shift = PRESSED_SHIFT
+        elif index == self._hovered:
+            shift = HOVER_SHIFT
+        else:
+            return color
+
+        # light colors darken and dark ones lighten. the eye reads a step up off
+        # a dark color as less of a change, so lightening takes the larger step
+        darkening = oklch_lightness(color) > MID_LIGHTNESS
+
+        return relit(color, -shift if darkening else shift * LIGHTEN_BOOST)
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() != QEvent.Type.ToolTip or not isinstance(event, QHelpEvent):
+            return super().event(event)
+
+        found = self.segment_at(event.pos())
+
+        if found is not None:
+            color, weight = self._colors[found]
+            QToolTip.showText(
+                event.globalPos(), f"{color.name().upper()} — {weight:.0%}\nClick to filter by this color", self
+            )
+            return True
+
+        QToolTip.hideText()
+        event.ignore()
+
+        return True
+
+
+class NameLabel(QLabel):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+
+        self._name = ""
+
+    def set_name(self, name: str) -> None:
+        self._name = name
+
+        self.refit()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+
+        self.refit()
+
+    def refit(self) -> None:
+        name = self._name
+        hyphens = [at for at, letter in enumerate(name) if letter == "-"]
+
+        if hyphens and self.fontMetrics().horizontalAdvance(name) > self.contentsRect().width():
+            cut = min(hyphens, key=lambda at: abs(2 * (at + 1) - len(name))) + 1
+            name = f"{name[:cut]}\n{name[cut:]}"
+
+        if name != self.text():
+            self.setText(name)
+
+    def unbroken(self) -> str:
+        return self.selectedText().replace("\n", "").replace("\u2029", "")
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.matches(QKeySequence.StandardKey.Copy) and self.hasSelectedText():
+            QApplication.clipboard().setText(self.unbroken())
+            event.accept()
+            return
+
+        super().keyPressEvent(event)
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        menu = QMenu(self)
+
+        copy = menu.addAction("Copy")
+        copy.setEnabled(self.hasSelectedText())
+        copy.triggered.connect(lambda: QApplication.clipboard().setText(self.unbroken()))
+
+        menu.addAction("Select All").triggered.connect(lambda: self.setSelection(0, len(self.text())))
+
+        menu.exec(event.globalPos())
+
+
 def bezel_inset(button: QPushButton) -> int:
     option = QStyleOptionButton()
     button.initStyleOption(option)
@@ -186,6 +388,7 @@ class InspectorPane(QWidget):
     dragged = Signal()
     menued = Signal(QPoint)
     exported = Signal(Format)
+    filtered = Signal(QColor)
 
     # the sidebar has grown past the room its pile was composed for, which
     # it can only show by scaling up
@@ -209,7 +412,7 @@ class InspectorPane(QWidget):
         self._sidebar.dragged.connect(self.dragged)
         self._sidebar.menued.connect(self.menued)
 
-        self._name = wrapped(copyable(bold(QLabel())))
+        self._name = wrapped(copyable(bold(NameLabel())))
 
         self._kind = wrapped(dim(QLabel()))
 
@@ -226,6 +429,18 @@ class InspectorPane(QWidget):
         self._size = self.row("Size")
         self._date = self.row("Date")
         self._entry = self.row("Entry")
+        self._download = self.row("Download")
+
+        heading = bold(QLabel("Characteristics"))
+        heading.setContentsMargins(0, HEADING_SPACING, 0, PANE_SPACING - ROW_SPACING)
+        self._info.addRow(heading)
+
+        self._alpha = self.row("Alpha")
+        self._simple = self.row("Simple")
+
+        self._colors = ColorStrip()
+        self._colors.picked.connect(self.filtered)
+        self._info.addRow(dim(QLabel("Colors")), self._colors)
 
         information = QVBoxLayout()
         information.setContentsMargins(0, HEADING_SPACING, 0, 0)
@@ -250,7 +465,9 @@ class InspectorPane(QWidget):
         self._details = height_for_width(QWidget())
         self._details.setLayout(details)
 
-        layout = QVBoxLayout(self)
+        content = QWidget()
+
+        layout = QVBoxLayout(content)
         # the mac style draws a button's bezel inside a taller frame, and the
         # margin under it gives back the slack so the bezel sits on the margin.
         # styles that draw to the frame's edge report no slack
@@ -262,6 +479,21 @@ class InspectorPane(QWidget):
         layout.addWidget(self._sidebar)
         layout.addWidget(self._details, 1)
         self._layout = layout
+
+        # a pane too short for its rows scrolls rather than squeezing them, but
+        # the rows always take the pane's width and never scroll sideways
+        content.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+        self._scroll = QScrollArea()
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setWidget(content)
+        self._scroll.viewport().installEventFilter(self)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self._scroll)
 
         self.clear()
 
@@ -294,17 +526,21 @@ class InspectorPane(QWidget):
 
         return value
 
-    def resizeEvent(self, event: QResizeEvent) -> None:
-        super().resizeEvent(event)
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        # the viewport is what the rows are fitted to, and it also narrows when
+        # a scroll bar comes up beside it
+        if watched is self._scroll.viewport() and event.type() == QEvent.Type.Resize:
+            self.share_height()
 
-        self.share_height()
+        return super().eventFilter(watched, event)
 
     def share_height(self) -> None:
         margins = self._layout.contentsMargins()
+        viewport = self._scroll.viewport().size()
 
-        width = self.width() - margins.left() - margins.right()
+        width = viewport.width() - margins.left() - margins.right()
         text = self._details.heightForWidth(width) if width > 0 else self._details.sizeHint().height()
-        room = max(self.height() - margins.top() - margins.bottom() - PANE_SPACING - text, SIDEBAR_MIN_HEIGHT)
+        room = max(viewport.height() - margins.top() - margins.bottom() - PANE_SPACING - text, SIDEBAR_MIN_HEIGHT)
 
         if room != self._sidebar.maximumHeight():
             self._sidebar.setMaximumHeight(room)
@@ -330,7 +566,7 @@ class InspectorPane(QWidget):
         self._sidebar.setVisible(False)
         self._details.setVisible(False)
 
-    def show_texture(self, texture: Texture, count: int, total: int) -> None:
+    def show_texture(self, texture: Texture, count: int, total: int, traits: Traits) -> None:
         self._texture = texture
 
         self._empty.setVisible(False)
@@ -340,7 +576,7 @@ class InspectorPane(QWidget):
         # finder titles a multiple selection by how much is in it rather than
         # by any one of the items, and a uuid up here would only name the one
         # texture the sidebar happened to land on
-        self._name.setText(f"{format_count(count)} items" if count > 1 else texture.uuid)
+        self._name.set_name(f"{format_count(count)} items" if count > 1 else texture.uuid)
         kind = "JPEG 2000 image" if texture.complete else "JPEG 2000 thumbnail"
 
         self._kind.setText(
@@ -358,12 +594,35 @@ class InspectorPane(QWidget):
         self._size.setText(format_size(texture.image_size))
         self._date.setText(format_time(texture.time))
         self._entry.setText(format_count(texture.index))
+        self._download.setText("Complete" if texture.complete else "Incomplete")
+
+        self.show_traits(traits)
 
         # the rows just changed height, and the sidebar is owed what is left
         self.share_height()
 
         # the caller follows with the image it has, which is not this one
         self.set_sidebar(QPixmap(), None)
+
+    def show_traits(self, traits: Traits) -> None:
+        self._alpha.setText("Unknown" if traits.alpha is None else "Yes" if traits.alpha else "No")
+
+        found = traits.signature
+        colors = found.colors if found is not None else []
+
+        if found is None:
+            simple = "Unknown"
+        elif found.clear:
+            simple = "Fully transparent"
+        elif found.flat:
+            simple = "One solid color"
+        else:
+            simple = "No"
+
+        self._simple.setText(simple)
+
+        self._info.setRowVisible(self._colors, bool(colors))
+        self._colors.set_colors(colors)
 
     def sidebar_room(self) -> QSize:
         return self._sidebar.room()

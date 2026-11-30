@@ -17,13 +17,13 @@ def border_color(palette: QPalette) -> QColor:
     )
 
 
-def dim(label: QLabel) -> QLabel:
+def dim[L: QLabel](label: L) -> L:
     label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
 
     return label
 
 
-def bold(label: QLabel) -> QLabel:
+def bold[L: QLabel](label: L) -> L:
     font = label.font()
     font.setBold(True)
 
@@ -32,7 +32,7 @@ def bold(label: QLabel) -> QLabel:
     return label
 
 
-def wrapped(label: QLabel) -> QLabel:
+def wrapped[L: QLabel](label: L) -> L:
     label.setWordWrap(True)
 
     # a form only widens the fields that ask to be widened, and a label left at
@@ -55,7 +55,7 @@ def height_for_width[W: QWidget](widget: W) -> W:
     return widget
 
 
-def linked(label: QLabel) -> QLabel:
+def linked[L: QLabel](label: L) -> L:
     label.setOpenExternalLinks(True)
     label.setTextInteractionFlags(
         Qt.TextInteractionFlag.TextBrowserInteraction | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
@@ -64,7 +64,7 @@ def linked(label: QLabel) -> QLabel:
     return label
 
 
-def copyable(label: QLabel) -> QLabel:
+def copyable[L: QLabel](label: L) -> L:
     label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
     return label

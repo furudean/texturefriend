@@ -71,6 +71,15 @@ wheels = [
 ]
 
 [[package]]
+name = "coloraide"
+version = "8.17"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/14/c9/02636535378b7d9d7619634282878b2f6e99f726cbfd2f3dd8e0f7732fe7/coloraide-8.17.tar.gz", hash = "sha256:1adc95cd2d16e9055672059d2e1fe06affb2492f4105c4ab9188b1becfa8e67b", size = 22525686, upload-time = "2026-11-23T15:51:08.191Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d5/f9/c0ee132761276a4bb6e46c129a24df6964c911d7ad360a13911a7761ad0e/coloraide-8.17-py3-none-any.whl", hash = "sha256:91d018b6a54affc1728e08803058eed90fed9890315222c4e6a918cf98a97fb7", size = 385782, upload-time = "2026-11-23T15:51:06.538Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -624,6 +633,7 @@ name = "texturefriend"
 version = "1.4.0"
 source = { editable = "." }
 dependencies = [
+    { name = "coloraide" },
     { name = "imagecodecs" },
     { name = "pillow" },
     { name = "pyside6" },
@@ -642,6 +652,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "coloraide", specifier = ">=8.17" },
     { name = "imagecodecs", specifier = ">=2026.10.10" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "pyside6", specifier = ">=6.12.0" },

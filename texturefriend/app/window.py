@@ -169,6 +169,7 @@ class MainWindow(QMainWindow):
         self._inspector.dragged.connect(self.inspector_drag_action)
         self._inspector.menued.connect(self.inspector_context_action)
         self._inspector.exported.connect(lambda format: self.export_action(format, False))
+        self._inspector.filtered.connect(self.filter_by_action)
         self._inspector.outgrown.connect(self._settle.start)
 
         self._pane_width = INSPECTOR_WIDTH
@@ -803,6 +804,10 @@ class MainWindow(QMainWindow):
         if self._filters.add_action():
             self._actions.filters.setChecked(True)
 
+    def filter_by_action(self, color: QColor) -> None:
+        self._filters.add(color)
+        self._actions.filters.setChecked(True)
+
     def pick_action(self) -> None:
         """Pick a picture off disk to search the cache for"""
 
@@ -1206,10 +1211,13 @@ class MainWindow(QMainWindow):
 
         selected = self._view.selectionModel().selectedIndexes()
 
+        texture = model.texture(index.row())
+
         self._inspector.show_texture(
-            model.texture(index.row()),
+            texture,
             len(selected),
             sum(model.texture(other.row()).image_size for other in selected),
+            model.traits(texture),
         )
 
         self._stack = stack_textures(model, index, selected)
