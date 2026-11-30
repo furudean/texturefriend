@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterable
 from functools import partial
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPalette, QPen
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QColorDialog,
@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from texturefriend.panes.alpha import AlphaButton
-from texturefriend.panes.chips import CHIP_GAP, CHIP_MARGIN, CHIP_SIZE, FADED, Chip
+from texturefriend.panes.chips import CHIP_GAP, CHIP_MARGIN, CHIP_SIZE, Chip
 from texturefriend.panes.reference import ReferenceChip
 
 DEFAULT_COLORS = (
@@ -32,25 +32,13 @@ DEFAULT_COLORS = (
 ON_MARK = "+"
 OFF_MARK = "-"
 
-CHECK_TURNS = ((0.27, 0.53), (0.43, 0.70), (0.75, 0.31))
-CHECK_WEIGHT = 0.15
+FADED = 0.3
 
-CHECK_INKS = ("#ffffff", "#1a1a1a")
+SLASH_ENDS = ((0.14, 0.86), (0.86, 0.14))
+SLASH_WEIGHT = 0.065
+SLASH_GAP = 1.5
 
-CHANNEL_WEIGHTS = (0.2126729, 0.7151522, 0.0721750)
-CHANNEL_CURVE = 2.4
-
-BLACK_FLOOR = 0.022
-BLACK_LIFT = 1.414
-
-DARK_ON_LIGHT = (0.56, 0.57)
-LIGHT_ON_DARK = (0.65, 0.62)
-
-CONTRAST_SCALE = 1.14
-CONTRAST_TRIM = 0.027
-CONTRAST_CLIP = 0.1
-
-EDGE_DARKER = 118
+EDGE_ALPHA = 0.25
 
 ZONE_LABEL_GAP = 4
 ZONE_RULE_GAP = 8
@@ -59,31 +47,6 @@ RULE_HEIGHT = 16
 ZONE_LABEL_OPACITY = 0.55
 
 ADD_ICON_SIZE = 12
-
-
-def luminance(color: QColor) -> float:
-    channels = (color.redF(), color.greenF(), color.blueF())
-
-    lit: float = sum(weight * channel**CHANNEL_CURVE for weight, channel in zip(CHANNEL_WEIGHTS, channels, strict=True))
-
-    if lit > BLACK_FLOOR:
-        return lit
-
-    lift: float = (BLACK_FLOOR - lit) ** BLACK_LIFT
-
-    return lit + lift
-
-
-def contrast(ink: QColor, ground: QColor) -> float:
-    written, behind = luminance(ink), luminance(ground)
-    behind_lean, written_lean = DARK_ON_LIGHT if behind > written else LIGHT_ON_DARK
-
-    reach: float = (behind**behind_lean - written**written_lean) * CONTRAST_SCALE
-
-    if abs(reach) < CONTRAST_CLIP:
-        return 0.0
-
-    return (abs(reach) - CONTRAST_TRIM) * 100
 
 
 def plus_button(parent: QWidget, tip: str) -> QToolButton:
@@ -129,46 +92,41 @@ class Swatch(Chip):
     def paint_body(self, painter: QPainter, box: QRectF) -> None:
         painter.save()
 
-        # a disabled color is the same square gone faint, which is what a
-        # disabled picture is as well, rather than something else to read
+        ring = box.adjusted(0.5, 0.5, -0.5, -0.5)
+
         painter.setOpacity(1.0 if self.isChecked() else FADED)
-
-        # the edge is the color's own, so it disappears into anything saturated
-        # and is only really there to hold the pale end of the strip together
-        painter.setPen(QPen(self._color.darker(EDGE_DARKER), 1))
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(self._color)
+        painter.drawEllipse(ring)
 
-        self.stroked(painter, box, 1)
+        # one edge for every color holds the pale ones and the faded ones up
+        edge = self.palette().color(QPalette.ColorRole.WindowText)
+        edge.setAlphaF(EDGE_ALPHA)
 
-        if self.isChecked():
-            self.paint_check(painter, box)
+        painter.setOpacity(1.0)
+        painter.setPen(QPen(edge, 1))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(ring)
+
+        if not self.isChecked():
+            self.paint_slash(painter, box)
 
         painter.restore()
 
-    def paint_check(self, painter: QPainter, box: QRectF) -> None:
-        stroke = QPainterPath()
-
-        for index, (across, down) in enumerate(CHECK_TURNS):
-            at = QPointF(box.x() + box.width() * across, box.y() + box.height() * down)
-
-            if index:
-                stroke.lineTo(at)
-            else:
-                stroke.moveTo(at)
-
-        ink = max((QColor(name) for name in CHECK_INKS), key=lambda candidate: contrast(candidate, self._color))
-
-        painter.setPen(
-            QPen(
-                ink,
-                box.width() * CHECK_WEIGHT,
-                Qt.PenStyle.SolidLine,
-                Qt.PenCapStyle.RoundCap,
-                Qt.PenJoinStyle.RoundJoin,
-            )
+    def paint_slash(self, painter: QPainter, box: QRectF) -> None:
+        start, end = (
+            QPointF(box.x() + box.width() * across, box.y() + box.height() * down) for across, down in SLASH_ENDS
         )
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawPath(stroke)
+
+        colors = self.palette()
+        weight = box.width() * SLASH_WEIGHT
+
+        for color, width in (
+            (colors.color(QPalette.ColorRole.Window), weight + 2 * SLASH_GAP),
+            (colors.color(QPalette.ColorRole.WindowText), weight),
+        ):
+            painter.setPen(QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(start, end)
 
 
 class FilterBar(QToolBar):

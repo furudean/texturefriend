@@ -11,6 +11,7 @@ all notable changes to this project are documented in this file.
 - inspector scrolls when its contents don't fit, instead of squeezing them
 - inspector breaks a long uuid evenly across two lines
 - clear disabled filters from a color filter's right-click menu
+- color filters redesigned (yes again)
 
 ## v1.4.0 - 2026-11-29
 
