@@ -12,6 +12,7 @@ all notable changes to this project are documented in this file.
 - inspector breaks a long uuid evenly across two lines
 - clear disabled filters from a color filter's right-click menu
 - color filters redesigned (yes again)
+- zoom from the grid's right-click menu
 
 ## v1.4.0 - 2026-11-29
 

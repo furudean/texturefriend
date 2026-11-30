@@ -343,13 +343,21 @@ class WindowActions(QObject):
     def build_view_menu(self, owner: QWidget, view_menu: QMenu) -> None:
         self.build_zoom(owner)
         self.build_tones(owner)
+        self.fill_view_menu(view_menu)
 
+        view_menu.addSeparator()
+        # any native system menus under here
+
+    def fill_view_menu(self, view_menu: QMenu) -> None:
         view_menu.addAction(self.preview)
         view_menu.addAction(self.inspector)
         view_menu.addAction(self.filters)
         view_menu.addAction(self.scores)
 
         view_menu.addSeparator()
+        self.fill_grid_menu(view_menu)
+
+    def fill_grid_menu(self, view_menu: QMenu) -> None:
         view_menu.addAction(self.zoom_in)
         view_menu.addAction(self.zoom_out)
         view_menu.addAction(self.zoom_reset)
@@ -357,9 +365,6 @@ class WindowActions(QObject):
         view_menu.addSeparator()
         checkerboard = view_menu.addMenu("&Alpha Mode")
         checkerboard.addActions(list(self._tones.values()))
-
-        view_menu.addSeparator()
-        # any native system menus under here
 
     def build_toggles(self, owner: QWidget) -> None:
         # the command key "Ctrl" on mac and hands "Meta" to control
@@ -475,6 +480,9 @@ class WindowActions(QObject):
         self.zoom_reset.setShortcut(QKeySequence("Ctrl+0"))
         self.zoom_reset.setStatusTip("Draw textures at the original size")
         triggers(self.zoom_reset, partial(set_cell_size, DEFAULT_CELL_SIZE))
+
+        for zoom in (self.zoom_in, self.zoom_out, self.zoom_reset):
+            zoom.setShortcutVisibleInContextMenu(True)
 
         CellSizeChanges.shared().changed.connect(self.sync_zoom)
 
@@ -596,7 +604,7 @@ class WindowActions(QObject):
 
     def grid_menu(self, parent: QWidget) -> QMenu:
         menu = QMenu(parent)
-        menu.addMenu("&Alpha Mode").addActions(list(self._tones.values()))
+        self.fill_grid_menu(menu)
 
         return menu
 
