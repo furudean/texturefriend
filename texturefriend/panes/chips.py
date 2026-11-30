@@ -137,6 +137,9 @@ class Chip(QAbstractButton):
 
         super().mousePressEvent(event)
 
+    def extend_menu(self, menu: QMenu) -> None:
+        pass
+
     def menu_action(self, at: QPoint) -> None:
         menu = QMenu(self)
 
@@ -150,6 +153,8 @@ class Chip(QAbstractButton):
 
         drop = menu.addAction("Remove filter")
         drop.triggered.connect(lambda _checked=False: self.removed.emit())
+
+        self.extend_menu(menu)
 
         menu.exec(self.mapToGlobal(at))
         menu.deleteLater()

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QToolBar,
     QToolButton,
     QWidget,
@@ -96,6 +97,8 @@ def plus_button(parent: QWidget, tip: str) -> QToolButton:
 
 
 class Swatch(Chip):
+    cleared = Signal()
+
     def __init__(self, color: QColor, parent: QWidget | None = None, *, on: bool = True) -> None:
         super().__init__(parent, on=on)
 
@@ -118,6 +121,10 @@ class Swatch(Chip):
 
     def change_label(self) -> str:
         return "Change Color..."
+
+    def extend_menu(self, menu: QMenu) -> None:
+        clear = menu.addAction("Remove saved colors")
+        clear.triggered.connect(lambda _checked=False: self.cleared.emit())
 
     def paint_body(self, painter: QPainter, box: QRectF) -> None:
         painter.save()
@@ -353,6 +360,7 @@ class FilterBar(QToolBar):
         swatch = Swatch(color, self, on=on)
         swatch.removed.connect(partial(self.remove, swatch))
         swatch.edited.connect(partial(self.recolor, swatch))
+        swatch.cleared.connect(self.clear)
         swatch.toggled.connect(self.changed_action)
 
         self._swatches.append(swatch)
@@ -399,6 +407,11 @@ class FilterBar(QToolBar):
     def remove(self, swatch: Swatch) -> None:
         self._swatches.remove(swatch)
         self.retire(swatch)
+
+        self.changed_action()
+
+    def clear(self) -> None:
+        self.replace(())
 
         self.changed_action()
 
