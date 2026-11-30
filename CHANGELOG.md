@@ -10,7 +10,7 @@ all notable changes to this project are documented in this file.
 - click a color in the inspector to filter textures by it
 - inspector scrolls when its contents don't fit, instead of squeezing them
 - inspector breaks a long uuid evenly across two lines
-- remove all saved colors from a color filter's right-click menu
+- clear disabled filters from a color filter's right-click menu
 
 ## v1.4.0 - 2026-11-29
 

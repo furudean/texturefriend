@@ -123,7 +123,7 @@ class Swatch(Chip):
         return "Change Color..."
 
     def extend_menu(self, menu: QMenu) -> None:
-        clear = menu.addAction("Remove saved colors")
+        clear = menu.addAction("Clear disabled filters")
         clear.triggered.connect(lambda _checked=False: self.cleared.emit())
 
     def paint_body(self, painter: QPainter, box: QRectF) -> None:
@@ -411,7 +411,9 @@ class FilterBar(QToolBar):
         self.changed_action()
 
     def clear(self) -> None:
-        self.replace(())
+        for swatch in [swatch for swatch in self._swatches if not swatch.isChecked()]:
+            self._swatches.remove(swatch)
+            self.retire(swatch)
 
         self.changed_action()
 
