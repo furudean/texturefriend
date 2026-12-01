@@ -3,7 +3,7 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import cache
-from math import cbrt, dist, exp, hypot
+from math import atan2, cbrt, degrees, dist, exp, hypot, tau
 
 from coloraide import Color
 from PySide6.QtGui import QColor, QImage
@@ -13,6 +13,9 @@ type Lab = tuple[float, float, float]
 # how many colors are kept for a texture. a thumbnail is a few hundred pixels,
 # and past a handful of colors the rest of them are specks
 CLUSTERS = 8
+
+# colors under this share of the visible pixels are dropped, except the heaviest
+MIN_SHARE = 0.02
 
 # a pixel this faint shows none of its color, whatever the color is. above it
 # a pixel counts for as much of itself as it is opaque, so a pane of glass or a
@@ -70,6 +73,12 @@ SIGMA = 14.0
 # and one centroid ends up standing in for two colors nobody would give the
 # same name to
 MERGE = 11.0
+
+# how near two shades of one hue sit for the inspector to show them as one
+# swatch, so a gradient reads as its color rather than as a ramp of slices
+SHADE_STEP = 20.0
+SHADE_HUE = 15.0
+GREY_CHROMA = 10.0
 
 # how far out a color is still worth working out the falloff for, in sigmas
 CUTOFF = 3.0
@@ -289,7 +298,8 @@ def palette(raw: bytes) -> list[tuple[Lab, float]] | None:
 
     coverage = min(1.0, shown / (total * MIN_COVERAGE))
 
-    top = sorted(merged(gathered.values()), key=lambda bin: bin[0], reverse=True)[:CLUSTERS]
+    heaviest, *rest = sorted(merged(gathered.values()), key=lambda bin: bin[0], reverse=True)
+    top = [heaviest, *(bin for bin in rest if bin[0] >= shown * MIN_SHARE)][:CLUSTERS]
 
     return [
         ((lightness, green_red, blue_yellow), weight / shown * coverage)
@@ -335,6 +345,35 @@ def merged(bins: Iterable[list[float]]) -> list[list[float]]:
             points.append(point)
 
     return kept
+
+
+def kin(first: Lab, second: Lab) -> bool:
+    if dist(first, second) >= SHADE_STEP:
+        return False
+
+    first_chroma = hypot(first[1], first[2])
+    second_chroma = hypot(second[1], second[2])
+
+    if first_chroma < GREY_CHROMA or second_chroma < GREY_CHROMA:
+        return first_chroma < GREY_CHROMA and second_chroma < GREY_CHROMA
+
+    turn = abs(atan2(first[2], first[1]) - atan2(second[2], second[1]))
+
+    return degrees(min(turn, tau - turn)) < SHADE_HUE
+
+
+def shades_joined(colors: list[tuple[Lab, float]]) -> list[tuple[Lab, float]]:
+    joined: list[tuple[Lab, float]] = []
+
+    for lab, weight in sorted(colors, key=lambda color: color[1], reverse=True):
+        for at, (anchor, held) in enumerate(joined):
+            if kin(lab, anchor):
+                joined[at] = (anchor, held + weight)
+                break
+        else:
+            joined.append((lab, weight))
+
+    return sorted(joined, key=lambda color: color[1], reverse=True)
 
 
 class ColorIndex:

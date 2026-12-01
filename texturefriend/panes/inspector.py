@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 )
 from texture_courier import Texture
 
-from texturefriend.cache.color import Lab, from_lab, oklch_lightness, relit
+from texturefriend.cache.color import Lab, from_lab, oklch_lightness, relit, shades_joined
 from texturefriend.cache.export import FORMATS, Format
 from texturefriend.cache.scan import Traits
 from texturefriend.grid.cells import paint_texture, texture_brush
@@ -213,7 +213,7 @@ class ColorStrip(QWidget):
     def set_colors(self, colors: list[tuple[Lab, float]]) -> None:
         # rounded to 8 bits a channel, so the filter bar sees the same color it
         # would get from its own picker
-        self._colors = [(QColor(from_lab(lab).rgb()), weight) for lab, weight in colors]
+        self._colors = [(QColor(from_lab(lab).rgb()), weight) for lab, weight in shades_joined(colors)]
         self._hovered = None
         self._pressed = None
 
