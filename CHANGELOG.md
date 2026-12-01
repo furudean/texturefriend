@@ -10,10 +10,12 @@ all notable changes to this project are documented in this file.
 - click a color in the inspector to filter textures by it
 - inspector scrolls when its contents don't fit, instead of squeezing them
 - inspector breaks a long uuid evenly across two lines
-- clear disabled filters from a color filter's right-click menu
+- remove many filters from a filter's right-click menu
+- remove all filters from the filter menu
 - color filters redesigned (yes again)
 - zoom from the grid's right-click menu
 - inspector's right-click alpha mode changes only the inspector's alpha
+- allow several images on the filter bar
 
 ## v1.4.0 - 2026-11-29
 

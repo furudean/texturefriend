@@ -82,6 +82,7 @@ FORWARDED = (
     "picture_picked",
     "picture_pasted",
     "filters_disabled",
+    "filters_removed",
     "preview_toggled",
     "close_window",
     "abouted",
@@ -92,7 +93,18 @@ The ticks are not among them: one of those is moved on the window's own entry
 instead, so that its menu goes on saying what its panes are doing.
 """
 
-MIRRORED = ("reload", "show_in_files", "copy", "copy_uuid", "find_uuid", "filter_color", "match", "paste", "disable")
+MIRRORED = (
+    "reload",
+    "show_in_files",
+    "copy",
+    "copy_uuid",
+    "find_uuid",
+    "filter_color",
+    "match",
+    "paste",
+    "disable",
+    "remove_filters",
+)
 """The entries a window enables and disables as it goes, which the app-wide bar copies"""
 
 
@@ -172,6 +184,7 @@ class WindowActions(QObject):
     picture_picked = Signal()
     picture_pasted = Signal()
     filters_disabled = Signal()
+    filters_removed = Signal()
     inspected = Signal(bool)
     filtered = Signal(bool)
     previewed = Signal(bool)
@@ -323,10 +336,15 @@ class WindowActions(QObject):
         self.paste.setEnabled(False)
         triggers(self.paste, self.picture_pasted.emit)
 
-        self.disable = QAction("&Disable Filters", owner)
+        self.disable = QAction("&Disable All Filters", owner)
         self.disable.setStatusTip("Put down whatever the grid is being asked for")
         self.disable.setEnabled(False)
         triggers(self.disable, self.filters_disabled.emit)
+
+        self.remove_filters = QAction("&Remove All Filters", owner)
+        self.remove_filters.setStatusTip("Remove all filters from the filter bar")
+        self.remove_filters.setEnabled(False)
+        triggers(self.remove_filters, self.filters_removed.emit)
 
         filter_menu.addAction(self.filter_color)
         filter_menu.addAction(self.match)
@@ -339,6 +357,7 @@ class WindowActions(QObject):
 
         filter_menu.addSeparator()
         filter_menu.addAction(self.disable)
+        filter_menu.addAction(self.remove_filters)
 
     def build_sort_menu(self, sort_menu: QMenu) -> None:
         sort_menu.addActions(list(self._orders.values()))
@@ -684,6 +703,7 @@ class WindowActions(QObject):
         self.match.setEnabled(opened)
         self.paste.setEnabled(opened)
         self.disable.setEnabled(asking)
+        self.remove_filters.setEnabled(opened)
 
         self.cache_order.setText(order_label(Order.CACHE, matching=asking))
 

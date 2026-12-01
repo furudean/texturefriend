@@ -91,3 +91,6 @@ class ReferenceChip(Chip):
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
         self.stroked(painter, box, 1)
+
+        if not self.isChecked():
+            self.paint_slash(painter, box)

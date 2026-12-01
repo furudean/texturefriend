@@ -1,7 +1,7 @@
 from collections.abc import Callable, Iterable
 from functools import partial
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QApplication,
@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QToolBar,
     QToolButton,
     QWidget,
@@ -34,10 +33,6 @@ OFF_MARK = "-"
 
 FADED = 0.3
 
-SLASH_ENDS = ((0.14, 0.86), (0.86, 0.14))
-SLASH_WEIGHT = 0.065
-SLASH_GAP = 1.5
-
 EDGE_ALPHA = 0.25
 
 ZONE_LABEL_GAP = 4
@@ -60,8 +55,6 @@ def plus_button(parent: QWidget, tip: str) -> QToolButton:
 
 
 class Swatch(Chip):
-    cleared = Signal()
-
     def __init__(self, color: QColor, parent: QWidget | None = None, *, on: bool = True) -> None:
         super().__init__(parent, on=on)
 
@@ -84,10 +77,6 @@ class Swatch(Chip):
 
     def change_label(self) -> str:
         return "Change Color..."
-
-    def extend_menu(self, menu: QMenu) -> None:
-        clear = menu.addAction("Clear disabled filters")
-        clear.triggered.connect(lambda _checked=False: self.cleared.emit())
 
     def paint_body(self, painter: QPainter, box: QRectF) -> None:
         painter.save()
@@ -113,21 +102,6 @@ class Swatch(Chip):
 
         painter.restore()
 
-    def paint_slash(self, painter: QPainter, box: QRectF) -> None:
-        start, end = (
-            QPointF(box.x() + box.width() * across, box.y() + box.height() * down) for across, down in SLASH_ENDS
-        )
-
-        colors = self.palette()
-        weight = box.width() * SLASH_WEIGHT
-
-        for color, width in (
-            (colors.color(QPalette.ColorRole.Window), weight + 2 * SLASH_GAP),
-            (colors.color(QPalette.ColorRole.WindowText), weight),
-        ):
-            painter.setPen(QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            painter.drawLine(start, end)
-
 
 class FilterBar(QToolBar):
     """The two ways of asking the grid for a texture, side by side
@@ -150,9 +124,11 @@ class FilterBar(QToolBar):
 
         self._swatches: list[Swatch] = []
 
-        # the picture the cache is being searched for, which there is none of
-        # until one is handed over
-        self._reference: ReferenceChip | None = None
+        # pictures handed over so far, of which at most one is on
+        self._references: list[ReferenceChip] = []
+
+        # the chip a picture being picked replaces, if any
+        self._target: ReferenceChip | None = None
         self._quiet = False
 
         body = QWidget(self)
@@ -169,7 +145,7 @@ class FilterBar(QToolBar):
         self._chips.setContentsMargins(0, 0, 0, 0)
         self._chips.setSpacing(CHIP_GAP)
 
-        # where the picture goes once there is one, which is beside the colours
+        # where the pictures go once there are any, which is beside the colours
         # rather than among them. the row stands as tall as a chip whether there
         # is one on it or not, so the bar does not grow under one
         self._picture = QHBoxLayout()
@@ -178,7 +154,7 @@ class FilterBar(QToolBar):
         self._picture.addStrut(CHIP_SIZE + 2 * CHIP_MARGIN)
 
         self._match = plus_button(body, "Choose a picture to find textures that look like it")
-        self._match.clicked.connect(self.picking)
+        self._match.clicked.connect(lambda _checked=False: self.pick_action())
 
         self.zone(row, "Color")
         row.addLayout(self._chips)
@@ -227,59 +203,103 @@ class FilterBar(QToolBar):
         return [swatch.color for swatch in self._swatches if swatch.isChecked()]
 
     def reference(self) -> QImage | None:
-        """The picture being asked for, and nothing while there is none or it is off"""
 
-        if self._reference is None or not self._reference.isChecked():
-            return None
+        chip = self.chosen()
 
-        return self._reference.image
+        return chip.image if chip is not None else None
 
     def reference_name(self) -> str | None:
-        """What the picture being asked for is called, and nothing while there is none"""
+        chip = self.chosen()
 
-        if self._reference is None or not self._reference.isChecked():
-            return None
+        return chip.name if chip is not None else None
 
-        return self._reference.name
+    def chosen(self) -> ReferenceChip | None:
+        return next((chip for chip in self._references if chip.isChecked()), None)
+
+    def pick_action(self, chip: ReferenceChip | None = None) -> None:
+        self._target = chip
+
+        try:
+            self.picking.emit()
+        finally:
+            self._target = None
 
     def set_reference(self, image: QImage, name: str) -> None:
-        """Ask for a picture, in place of whatever was being asked for before"""
+        target = self._target
 
-        if self._reference is not None:
-            # the chip would report being switched back on, and this is a new
-            # picture whether it was on already or not, so the one report of it
-            # is the one made at the end of this
-            self._reference.blockSignals(True)
-            self._reference.setChecked(True)
-            self._reference.blockSignals(False)
+        if target is None:
+            target = next((chip for chip in self._references if chip.image == image), None)
 
-            self._reference.set_picture(image, name)
+        if target is not None:
+            # the chip would report being switched on, and this is a new picture
+            # whether it was on already or not, so the one report of it is the
+            # one made at the end of this
+            target.blockSignals(True)
+            target.setChecked(True)
+            target.blockSignals(False)
+
+            target.set_picture(image, name)
         else:
-            chip = ReferenceChip(image, name, self)
-            chip.removed.connect(self.drop_reference)
-            chip.edited.connect(self.picking)
-            chip.toggled.connect(self.matched_action)
+            target = ReferenceChip(image, name, self)
+            target.zone = lambda: self._references
+            target.removed.connect(partial(self.drop_reference, target))
+            target.edited.connect(partial(self.pick_action, target))
+            target.toggled.connect(partial(self.chose_action, target))
+            target.cleared.connect(self.clear_references)
+            target.emptied.connect(self.empty_references)
 
-            self._reference = chip
+            self._references.append(target)
+            self._picture.addWidget(target)
 
-            self._picture.addWidget(chip)
+        self.switch_off_others(target)
+        self.matched_action()
+
+    def switch_off_others(self, keep: ReferenceChip) -> None:
+        for chip in self._references:
+            if chip is not keep and chip.isChecked():
+                chip.blockSignals(True)
+                chip.setChecked(False)
+                chip.blockSignals(False)
+
+                chip.sync_tip()
+
+    def chose_action(self, chip: ReferenceChip, on: bool) -> None:
+        # only one picture is asked for at a time
+        if on:
+            self.switch_off_others(chip)
 
         self.matched_action()
 
-    def drop_reference(self) -> None:
-        chip = self._reference
-
-        if chip is None:
+    def drop_reference(self, chip: ReferenceChip) -> None:
+        if chip not in self._references:
             return
 
-        self._reference = None
-
+        self._references.remove(chip)
         self._picture.removeWidget(chip)
 
         chip.setParent(None)
         chip.deleteLater()
 
-        self.matched_action()
+        if chip.isChecked():
+            self.matched_action()
+
+    def clear_references(self) -> None:
+        for chip in [chip for chip in self._references if not chip.isChecked()]:
+            self.drop_reference(chip)
+
+    def empty_references(self) -> None:
+        on = self.chosen() is not None
+
+        for chip in self._references:
+            self._picture.removeWidget(chip)
+
+            chip.setParent(None)
+            chip.deleteLater()
+
+        self._references = []
+
+        if on:
+            self.matched_action()
 
     def suggestion(self) -> QColor:
         # a second color is usually picked somewhere near the first, so the
@@ -316,9 +336,11 @@ class FilterBar(QToolBar):
 
     def attach(self, color: QColor, *, on: bool) -> None:
         swatch = Swatch(color, self, on=on)
+        swatch.zone = lambda: self._swatches
         swatch.removed.connect(partial(self.remove, swatch))
         swatch.edited.connect(partial(self.recolor, swatch))
         swatch.cleared.connect(self.clear)
+        swatch.emptied.connect(self.empty)
         swatch.toggled.connect(self.changed_action)
 
         self._swatches.append(swatch)
@@ -375,6 +397,14 @@ class FilterBar(QToolBar):
 
         self.changed_action()
 
+    def empty(self) -> None:
+        for swatch in self._swatches:
+            self.retire(swatch)
+
+        self._swatches = []
+
+        self.changed_action()
+
     def recolor(self, swatch: Swatch) -> None:
         picked = QColorDialog.getColor(swatch.color, self, "Filter by Color")
 
@@ -396,6 +426,10 @@ class FilterBar(QToolBar):
 
         if picture:
             self.matched_action()
+
+    def remove_all(self) -> None:
+        self.empty()
+        self.empty_references()
 
     def retire(self, swatch: Swatch) -> None:
         self._chips.removeWidget(swatch)
@@ -448,12 +482,14 @@ class FilterBar(QToolBar):
         return bool(asked)
 
     def disable_picture(self) -> bool:
-        """Turn the picture off, and say whether it was on"""
+        """Turn the picture off, and say whether one was on"""
 
-        if self._reference is None or not self._reference.isChecked():
+        chip = self.chosen()
+
+        if chip is None:
             return False
 
-        self._reference.setChecked(False)
+        chip.setChecked(False)
 
         return True
 

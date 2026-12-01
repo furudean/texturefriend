@@ -7,7 +7,9 @@ cross that comes up over it while the pointer is on it. All of that is here,
 and what goes on inside the box is left to whichever kind of chip it is.
 """
 
-from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, Signal
+from collections.abc import Callable, Sequence
+
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QEnterEvent, QMouseEvent, QPainter, QPaintEvent, QPalette, QPen
 from PySide6.QtWidgets import QAbstractButton, QMenu, QWidget
 
@@ -20,6 +22,10 @@ FADED = 0.35
 # what one chip stands off the next, on top of the margin each of them carries
 CHIP_GAP = 2
 
+SLASH_ENDS = ((0.14, 0.86), (0.86, 0.14))
+SLASH_WEIGHT = 0.065
+SLASH_GAP = 1.5
+
 BADGE_SIZE = 10
 BADGE_INSET = 3
 
@@ -27,11 +33,16 @@ BADGE_INSET = 3
 class Chip(QAbstractButton):
     removed = Signal()
     edited = Signal()
+    cleared = Signal()
+    emptied = Signal()
 
     def __init__(self, parent: QWidget | None = None, *, on: bool = True) -> None:
         super().__init__(parent)
 
         self._hovered = False
+
+        # every chip in this one's zone, set by whoever holds the zone
+        self.zone: Callable[[], Sequence[Chip]] = lambda: [self]
 
         self.setFixedSize(self.sizeHint())
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -92,6 +103,21 @@ class Chip(QAbstractButton):
             CHIP_RADIUS - reach,
         )
 
+    def paint_slash(self, painter: QPainter, box: QRectF) -> None:
+        start, end = (
+            QPointF(box.x() + box.width() * across, box.y() + box.height() * down) for across, down in SLASH_ENDS
+        )
+
+        colors = self.palette()
+        weight = box.width() * SLASH_WEIGHT
+
+        for color, width in (
+            (colors.color(QPalette.ColorRole.Window), weight + 2 * SLASH_GAP),
+            (colors.color(QPalette.ColorRole.WindowText), weight),
+        ):
+            painter.setPen(QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(start, end)
+
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -137,9 +163,6 @@ class Chip(QAbstractButton):
 
         super().mousePressEvent(event)
 
-    def extend_menu(self, menu: QMenu) -> None:
-        pass
-
     def menu_action(self, at: QPoint) -> None:
         menu = QMenu(self)
 
@@ -149,12 +172,22 @@ class Chip(QAbstractButton):
         change = menu.addAction(self.change_label())
         change.triggered.connect(lambda _checked=False: self.edited.emit())
 
-        menu.addSeparator()
-
-        drop = menu.addAction("Remove filter")
+        drop = menu.addAction("Remove")
         drop.triggered.connect(lambda _checked=False: self.removed.emit())
 
-        self.extend_menu(menu)
+        menu.addSeparator()
+
+        zone = self.zone()
+
+        # with none off there is nothing to clear, and with all off it is removing them all
+        if len({chip.isChecked() for chip in zone}) == 2:
+            clear = menu.addAction("Clear disabled filters")
+            clear.triggered.connect(lambda _checked=False: self.cleared.emit())
+
+        # on its own in the zone this would be the same as removing it
+        if len(zone) > 1:
+            empty = menu.addAction("Remove all filters")
+            empty.triggered.connect(lambda _checked=False: self.emptied.emit())
 
         menu.exec(self.mapToGlobal(at))
         menu.deleteLater()

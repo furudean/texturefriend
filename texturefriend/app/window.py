@@ -231,6 +231,7 @@ class MainWindow(QMainWindow):
         self._actions.picture_picked.connect(self.pick_action)
         self._actions.picture_pasted.connect(self.paste_action)
         self._actions.filters_disabled.connect(self._filters.disable_action)
+        self._actions.filters_removed.connect(self._filters.remove_all)
         self._actions.previewed.connect(self.preview_action)
         self._actions.preview_toggled.connect(self.toggle_preview_action)
         self._actions.inspected.connect(self.inspector_action)
