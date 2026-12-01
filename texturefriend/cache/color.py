@@ -12,7 +12,7 @@ type Lab = tuple[float, float, float]
 
 # how many colors are kept for a texture. a thumbnail is a few hundred pixels,
 # and past a handful of colors the rest of them are specks
-CLUSTERS = 5
+CLUSTERS = 8
 
 # a pixel this faint shows none of its color, whatever the color is. above it
 # a pixel counts for as much of itself as it is opaque, so a pane of glass or a
