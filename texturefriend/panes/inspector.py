@@ -437,7 +437,7 @@ class InspectorPane(QWidget):
         heading.setContentsMargins(0, HEADING_SPACING, 0, PANE_SPACING - ROW_SPACING)
         self._info.addRow(heading)
 
-        self._alpha = self.row("Alpha")
+        self._alpha = self.row("Alpha channel")
         self._simple = self.row("Simple")
 
         self._colors = ColorStrip()
