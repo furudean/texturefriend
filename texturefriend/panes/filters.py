@@ -1,7 +1,7 @@
 from collections.abc import Callable, Iterable
 from functools import partial
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QBuffer, QByteArray, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QApplication,
@@ -43,6 +43,8 @@ ZONE_LABEL_OPACITY = 0.55
 
 ADD_ICON_SIZE = 12
 
+STORED_PICTURE_SIDE = 256
+
 
 def plus_button(parent: QWidget, tip: str) -> QToolButton:
     button = QToolButton(parent)
@@ -52,6 +54,23 @@ def plus_button(parent: QWidget, tip: str) -> QToolButton:
     button.setToolTip(tip)
 
     return button
+
+
+def stored_png(image: QImage) -> QByteArray:
+    if max(image.width(), image.height()) > STORED_PICTURE_SIDE:
+        image = image.scaled(
+            STORED_PICTURE_SIDE,
+            STORED_PICTURE_SIDE,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QBuffer.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG")  # type: ignore[call-overload]
+
+    return data
 
 
 class Swatch(Chip):
@@ -240,19 +259,52 @@ class FilterBar(QToolBar):
 
             target.set_picture(image, name)
         else:
-            target = ReferenceChip(image, name, self)
-            target.zone = lambda: self._references
-            target.removed.connect(partial(self.drop_reference, target))
-            target.edited.connect(partial(self.pick_action, target))
-            target.toggled.connect(partial(self.chose_action, target))
-            target.cleared.connect(self.clear_references)
-            target.emptied.connect(self.empty_references)
-
-            self._references.append(target)
-            self._picture.addWidget(target)
+            target = self.attach_reference(image, name, on=True)
 
         self.switch_off_others(target)
         self.matched_action()
+
+    def attach_reference(self, image: QImage, name: str, *, on: bool) -> ReferenceChip:
+        chip = ReferenceChip(image, name, self, on=on)
+        chip.zone = lambda: self._references
+        chip.removed.connect(partial(self.drop_reference, chip))
+        chip.edited.connect(partial(self.pick_action, chip))
+        chip.toggled.connect(partial(self.chose_action, chip))
+        chip.cleared.connect(self.clear_references)
+        chip.emptied.connect(self.empty_references)
+
+        self._references.append(chip)
+        self._picture.addWidget(chip)
+
+        return chip
+
+    def picture_state(self) -> list[dict[str, object]]:
+        return [{"name": chip.name, "on": chip.isChecked(), "png": stored_png(chip.image)} for chip in self._references]
+
+    def revive_pictures(self, stored: object) -> None:
+        if isinstance(stored, dict):
+            stored = [stored]
+
+        if not isinstance(stored, list):
+            return
+
+        on = False
+
+        for entry in stored:
+            if not isinstance(entry, dict):
+                continue
+
+            image = QImage.fromData(entry.get("png") or QByteArray())
+            name = entry.get("name")
+
+            if image.isNull() or not isinstance(name, str):
+                continue
+
+            # only one picture is asked for at a time
+            checked = not on and entry.get("on") in (True, "true")
+            on = on or checked
+
+            self.attach_reference(image, name, on=checked)
 
     def switch_off_others(self, keep: ReferenceChip) -> None:
         for chip in self._references:

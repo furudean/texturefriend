@@ -66,6 +66,7 @@ from texturefriend.panes.zoom import ZoomControl
 from texturefriend.settings import (
     FILTERS_KEY,
     GEOMETRY_KEY,
+    PICTURES_KEY,
     SPLITTER_KEY,
     stored_blob,
 )
@@ -207,6 +208,7 @@ class MainWindow(QMainWindow):
         # the strip comes back up as it was left, before anything is listening,
         # so the colors are already on it when a cache arrives to be ranked
         self._filters.revive(settings.value(FILTERS_KEY))
+        self._filters.revive_pictures(settings.value(PICTURES_KEY))
 
         self._filters.changed.connect(self.filter_action)
         self._filters.matched.connect(self.match_action)
@@ -330,6 +332,7 @@ class MainWindow(QMainWindow):
         settings.setValue(GEOMETRY_KEY, self.saveGeometry())
         settings.setValue(SPLITTER_KEY, self._splitter.saveState())
         settings.setValue(FILTERS_KEY, self._filters.state())
+        settings.setValue(PICTURES_KEY, self._filters.picture_state())
 
         MainWindow._app.preview.save_geometry(settings)
 

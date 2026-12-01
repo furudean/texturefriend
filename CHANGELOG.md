@@ -16,6 +16,7 @@ all notable changes to this project are documented in this file.
 - zoom from the grid's right-click menu
 - inspector's right-click alpha mode changes only the inspector's alpha
 - allow several images on the filter bar
+- image filters are remembered between sessions like colors
 
 ## v1.4.0 - 2026-11-29
 

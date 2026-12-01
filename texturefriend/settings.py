@@ -8,6 +8,7 @@ SESSION_KEY = "openCaches"
 GEOMETRY_KEY = "windowGeometry"
 SPLITTER_KEY = "windowSplitter"
 FILTERS_KEY = "colorFilters"
+PICTURES_KEY = "imageFilters"
 
 
 class SettingsWatcher(QObject):
