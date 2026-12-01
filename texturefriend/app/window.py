@@ -714,9 +714,9 @@ class MainWindow(QMainWindow):
         self.show_context_menu(self._view, at)
 
     def inspector_context_action(self, at: QPoint) -> None:
-        self.show_context_menu(self._inspector, at)
+        self.show_context_menu(self._inspector, at, inspector=True)
 
-    def show_context_menu(self, parent: QWidget, at: QPoint) -> None:
+    def show_context_menu(self, parent: QWidget, at: QPoint, *, inspector: bool = False) -> None:
         if self._model is None:
             return
 
@@ -730,6 +730,8 @@ class MainWindow(QMainWindow):
             selected,
             idle=self._job is None,
             previewing=self.holds_preview(),
+            inspector=inspector,
+            transparent=inspector and self._inspector.sidebar_transparent(),
         )
 
         menu.exec(at)

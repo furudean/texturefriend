@@ -84,6 +84,7 @@ class SidebarLabel(QLabel):
         super().__init__(parent)
 
         self._source = QPixmap()
+        self.transparent = False
         self._click = ClickTracker()
 
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -99,6 +100,7 @@ class SidebarLabel(QLabel):
 
     def set_source(self, pixmap: QPixmap, *, transparent: bool = False) -> None:
         self._source = pixmap
+        self.transparent = transparent
 
         self.sync_tip(transparent)
         self.updateGeometry()
@@ -633,6 +635,9 @@ class InspectorPane(QWidget):
         self._composed = card_room(self.sidebar_room())
 
         return self._composed
+
+    def sidebar_transparent(self) -> bool:
+        return self._sidebar.transparent
 
     def sidebar_ratio(self) -> float:
         return self._sidebar.devicePixelRatioF()

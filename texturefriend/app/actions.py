@@ -37,7 +37,14 @@ from texturefriend.view.cellsize import (
     set_cell_size,
     step_cell_size,
 )
-from texturefriend.view.checkerboard import CheckerboardChanges, CheckerTone, grid_tone, set_grid_tone
+from texturefriend.view.checkerboard import (
+    CheckerboardChanges,
+    CheckerTone,
+    grid_tone,
+    pane_tone,
+    set_grid_tone,
+    set_pane_tone,
+)
 from texturefriend.view.formatting import format_count
 
 PREVIEW_KEY = "showPreview"
@@ -615,6 +622,8 @@ class WindowActions(QObject):
         *,
         idle: bool,
         previewing: bool,
+        inspector: bool = False,
+        transparent: bool = False,
     ) -> QMenu:
         menu = QMenu(parent)
 
@@ -625,8 +634,11 @@ class WindowActions(QObject):
 
         triggers(preview, self.preview_toggled.emit)
 
-        checkerboard = menu.addMenu("&Alpha Mode")
-        checkerboard.addActions(list(self._tones.values()))
+        if inspector:
+            if transparent:
+                self.pane_tone_menu(menu)
+        else:
+            menu.addMenu("&Alpha Mode").addActions(list(self._tones.values()))
 
         menu.addSeparator()
 
@@ -650,6 +662,19 @@ class WindowActions(QObject):
         entries.setEnabled(idle)
 
         return menu
+
+    def pane_tone_menu(self, parent: QMenu) -> None:
+        menu = parent.addMenu("&Alpha Mode")
+
+        tones = QActionGroup(menu)
+        tones.setExclusive(True)
+
+        for tone, (label, _tip) in TONES.items():
+            entry = menu.addAction(label)
+            entry.setCheckable(True)
+            entry.setChecked(tone == pane_tone())
+            entry.setActionGroup(tones)
+            triggers(entry, partial(set_pane_tone, tone))
 
     def sync_find(self, *, opened: bool, asking: bool) -> None:
         """Nothing can be asked of a cache that is not open, or put down unless it was asked"""

@@ -13,6 +13,7 @@ all notable changes to this project are documented in this file.
 - clear disabled filters from a color filter's right-click menu
 - color filters redesigned (yes again)
 - zoom from the grid's right-click menu
+- inspector's right-click alpha mode changes only the inspector's alpha
 
 ## v1.4.0 - 2026-11-29
 
