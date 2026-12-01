@@ -163,7 +163,8 @@ class Narrowing:
         kept = [row for row in rows if scores[row] > 0]
         kept.sort(key=lambda row: -scores[row])
 
-        self.scores = {row: scores[row] for row in kept}
+        asked = len(self.colors)
+        self.scores = {row: min(scores[row] * asked, 1.0) for row in kept}
 
         return kept
 
