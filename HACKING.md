@@ -15,6 +15,14 @@ common tasks are defined under `[tool.poe.tasks]` in
 uv run poe check
 ```
 
+## norms
+
+- snake case for functions and variables
+- all tests and `uv run poe check` should pass for code committed to main
+- user-facing changes should be included in the changelog under `## unreleased`
+  in [CHANGELOG.md](CHANGELOG.md)
+- prefer python/qt standard library over new dependencies
+
 ## build
 
 a script makes the app for the host platform. mac gets a `.app` windows
