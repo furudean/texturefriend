@@ -2,6 +2,10 @@
 
 all notable changes to this project are documented in this file.
 
+## unreleased
+
+- "remove all filters" is now "clear all filters"
+
 ## v1.5.0 - 2026-12-01
 
 - vastly improve color detection by looking at the full texture instead of

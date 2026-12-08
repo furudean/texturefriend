@@ -479,7 +479,7 @@ class FilterBar(QToolBar):
         if picture:
             self.matched_action()
 
-    def remove_all(self) -> None:
+    def clear_all(self) -> None:
         self.empty()
         self.empty_references()
 

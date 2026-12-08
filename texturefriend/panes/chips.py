@@ -186,7 +186,7 @@ class Chip(QAbstractButton):
 
         # on its own in the zone this would be the same as removing it
         if len(zone) > 1:
-            empty = menu.addAction("Remove all filters")
+            empty = menu.addAction("Clear all filters")
             empty.triggered.connect(lambda _checked=False: self.emptied.emit())
 
         menu.exec(self.mapToGlobal(at))

@@ -82,7 +82,7 @@ FORWARDED = (
     "picture_picked",
     "picture_pasted",
     "filters_disabled",
-    "filters_removed",
+    "filters_cleared",
     "preview_toggled",
     "close_window",
     "abouted",
@@ -103,7 +103,7 @@ MIRRORED = (
     "match",
     "paste",
     "disable",
-    "remove_filters",
+    "clear_filters",
 )
 """The entries a window enables and disables as it goes, which the app-wide bar copies"""
 
@@ -184,7 +184,7 @@ class WindowActions(QObject):
     picture_picked = Signal()
     picture_pasted = Signal()
     filters_disabled = Signal()
-    filters_removed = Signal()
+    filters_cleared = Signal()
     inspected = Signal(bool)
     filtered = Signal(bool)
     previewed = Signal(bool)
@@ -341,10 +341,10 @@ class WindowActions(QObject):
         self.disable.setEnabled(False)
         triggers(self.disable, self.filters_disabled.emit)
 
-        self.remove_filters = QAction("&Remove All Filters", owner)
-        self.remove_filters.setStatusTip("Remove all filters from the filter bar")
-        self.remove_filters.setEnabled(False)
-        triggers(self.remove_filters, self.filters_removed.emit)
+        self.clear_filters = QAction("C&lear All Filters", owner)
+        self.clear_filters.setStatusTip("Clear all filters from the filter bar")
+        self.clear_filters.setEnabled(False)
+        triggers(self.clear_filters, self.filters_cleared.emit)
 
         filter_menu.addAction(self.filter_color)
         filter_menu.addAction(self.match)
@@ -357,7 +357,7 @@ class WindowActions(QObject):
 
         filter_menu.addSeparator()
         filter_menu.addAction(self.disable)
-        filter_menu.addAction(self.remove_filters)
+        filter_menu.addAction(self.clear_filters)
 
     def build_sort_menu(self, sort_menu: QMenu) -> None:
         sort_menu.addActions(list(self._orders.values()))
@@ -703,7 +703,7 @@ class WindowActions(QObject):
         self.match.setEnabled(opened)
         self.paste.setEnabled(opened)
         self.disable.setEnabled(asking)
-        self.remove_filters.setEnabled(opened)
+        self.clear_filters.setEnabled(opened)
 
         self.cache_order.setText(order_label(Order.CACHE, matching=asking))
 
